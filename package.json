@@ -1,6 +1,6 @@
 {
   "name": "thug2-thug1-level-converter",
-  "version": "1.4.4",
+  "version": "1.4.5",
   "private": true,
   "type": "module",
   "description": "THUG2 THUG1 Level Converter: Tony Hawk's Underground (PC) levels converted to Tony Hawk's Underground 2's formats.",
@@ -34,7 +34,7 @@
   },
   "dependencies": {
     "thug2-level-converter-core": "git+https://git@github.com/CanuckAussieKev/thug2-level-converter-core.git#40426dd47f9ab7ee93cd35e3c37996c5f33d620e",
-    "thug2-thugpro-compat": "git+https://git@github.com/CanuckAussieKev/thug2-thugpro-compat.git#2a0c2df40a3c008042fb34b6c2764fbdede1daab"
+    "thug2-thugpro-compat": "git+https://git@github.com/CanuckAussieKev/thug2-thugpro-compat.git#54186b3a3410a02ba51953a13b9f9b29e728483e"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",
