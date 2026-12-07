@@ -17,7 +17,7 @@
 //              objects' by them) and the level structure's startup_script / setup_script, through everything they
 //              call, from the level's own .qb files and THUG1's level designers' shared files. THUG1's goals (the
 //              goal manager), cutscenes, panels and the skater's state are left out (script_port's list and LEFT_OUT
-//              here); LoadSound of a sound THUG2 doesn't have (Data\sounds) too.
+//              here).
 //
 // Nothing of either game is stored: everything is read from the user's installs each time.
 
@@ -121,9 +121,8 @@ export interface Thug1TranslatorOptions extends scriptPort.TranslatorOptions {
 }
 
 export class Thug1Translator extends scriptPort.Translator {
-    // script_port's translator, plus: LoadSound of a sound THUG2 doesn't have is left out.
+    // script_port's translator (LoadSound of a sound THUG2 doesn't have is kept since round TPPASS2: THUG2 loads nothing and logs).
     readonly sounds: ReadonlySet<string>;
-    readonly loadSound = checksum("LoadSound");
 
     // THUG2's own scripts for its own objects of these classes (Thug2.scriptNeeds follows every branch of them -
     // the skater-ped and car-skitching paths - so it would refuse THUG2's ped AI on a ped): by name prefix / name.
@@ -189,14 +188,6 @@ export class Thug1Translator extends scriptPort.Translator {
     ): scriptPort.Tok[] | null {
         let toks = toksIn;
         const first = toks[0];
-        if (first !== undefined && first.t === 0x16 && first.name() === this.loadSound) {
-            const found = toks.slice(1).find((t) => t.t === 0x1b || t.t === 0x1c);
-            const file = found === undefined ? null : decodeLatin1(qb.rstripNul(found.p));
-            if (file === null || !this.sounds.has(file.toLowerCase().replaceAll("/", "\\"))) {
-                this.note("sound not in THUG2");
-                return null;
-            }
-        }
         const gap = first !== undefined && first.t === 0x16 ? GAP_SCRIPT_DEFAULTS.get(first.name()!) : undefined;
         if (first !== undefined && gap !== undefined) {
             // (THUG2's GetGap / Gap_CarHop end their gap with GapScript=<GapScript>: called without one, the loader's
