@@ -673,11 +673,18 @@ function colEdits(
                 if (used.has(i)) return;
                 const cg = corners(old, g);
                 const duplicate = [...used].some((k) => sameFace(corners(old, old.faces[k]!), cg));
-                if (area(cg) < 0.01 || duplicate)
-                    note("zero-area / duplicate faces dropped (THUGPRO's exporter)", label);
-                else gone.push(i);
+                // (zero-area / duplicate faces: THUGPRO's exporter dropped them in HN only - every other level keeps
+                // them, as ours does (round TPGEO3: NJ NY FL SD HI VC SJ RU HH VN SC2 SK5ED all have such faces, as
+                // THUGPRO's) - so they are an edit of that level like any other removal)
+                if (area(cg) < 0.01 || duplicate) note("zero-area / duplicate faces THUGPRO dropped", label);
+                gone.push(i);
             });
-            if (gone.length) removed[label] = { faces: old.faces.length, remove: gone };
+            if (gone.length) {
+                const r: handEditsLib.ColRemoval = { faces: old.faces.length, remove: gone };
+                // (TP-38 compact: THUGPRO's object lacks the vertices only those faces used)
+                if (o.verts.length < old.verts.length) r.compact = true;
+                removed[label] = r;
+            }
         }
         const set: Record<string, number[]> = {};
         const clear: Record<string, number[]> = {};
