@@ -40,6 +40,7 @@ import { requireNs } from "thug2-level-converter-core/lib/neverscript.ts";
 import { hex8, valueText } from "thug2-level-converter-core/lib/text.ts";
 import * as handEdits from "thug2-thugpro-compat/hand_edits.ts";
 import * as compat from "thug2-thugpro-compat/profile.ts";
+import * as thugproGoals from "thug2-thugpro-compat/thugpro_goals.ts";
 import { applyTextEdits, DRIVING_EDITS } from "./driving.ts";
 import * as portChanges from "./port_changes.ts";
 import * as thug1 from "./thug1.ts";
@@ -144,6 +145,9 @@ export const COMPAT = {
     new: new Map<string, thugproNew.NewLevel>(),
     // (our own changes - port_changes.ts: read whatever the profile)
     portChanges: portChanges.load(),
+    // (TP-70: THUGPRO's goal scripts - thug2-thugpro-compat/thugpro_goals.ts; the install, once cmdConvert opened it)
+    goals: { enabled: false, engineOnly: new Set<number>() } as thugproGoals.GoalSettings,
+    goalsInstall: null as thugproGoals.ThugproScripts | null,
 };
 
 // The compatibility profile's THUG1 data (thug2-thugpro-compat/profile.ts): "thugpro" (the default) or "none". thugproNew: false
@@ -160,6 +164,7 @@ export function setCompat(name: string, thugproNew_ = true, ownChanges = true): 
         COMPAT.new = thugproNew.fromSection(compat.thugproNew(profile, "thug1_levels"), refs);
     }
     COMPAT.portChanges = portChanges.load(ownChanges);
+    COMPAT.goals = thugproGoals.goalSettings(profile.file("thug1_levels"));
     COMPAT.levelNames = new Map(
         Object.entries(profile.section("thug1_levels", "level_names")).map(([k, v]) => [k.toLowerCase(), String(v)]),
     );
@@ -827,6 +832,8 @@ export function convertLevelNodes(
     if (marked) report.push(`  ${marked} node(s) changed for network games`);
 
     let newReported = false;
+    let goalsReported = false;
+    let goals: thugproGoals.GoalScripts | null = null;
     let sharedReported = false;
     let idleReported = false;
     const writeQb = (source: string): void => {
@@ -838,6 +845,33 @@ export function convertLevelNodes(
             fs.writeFileSync(qbPath, data);
             if (!newReported) report.push(...lines);
             newReported = true;
+        }
+        if (COMPAT.goalsInstall !== null && port !== null) {
+            // (TP-70: THUGPRO's goal scripts - its goals_script replacing ours, the goal scripts it reaches that ours
+            // hasn't, THUGPRO's global ones they call; thug2-thugpro-compat/thugpro_goals.ts)
+            const data = fs.readFileSync(qbPath);
+            const defined = new Set(new qb.QbFile(data, "qb", true).scripts.keys());
+            const nodeNames = new Set(
+                converted.flatMap((n) => (n.get("Name") instanceof Name ? [(n.get("Name") as Name).value] : [])),
+            );
+            goals = thugproGoals.goalScripts({
+                thugpro: COMPAT.goalsInstall,
+                key: name,
+                thug2: port.thug2,
+                ours: { scripts: defined, nodes: nodeNames },
+                engineOnly: COMPAT.goals.engineOnly,
+            });
+            if (goals !== null) {
+                const allNames = new Map([...goals.names, ...names]);
+                fs.writeFileSync(
+                    qbPath,
+                    thugproGoals.replaceScripts(data, goals.scripts, (d, m) =>
+                        scriptPort.appendScripts(d, m, allNames),
+                    ),
+                );
+                if (!goalsReported) report.push(...goals.report);
+                goalsReported = true;
+            }
         }
         // (idle loops that would spin: `while { Obj_WaitAnimFinished }` with no animation playing ends its wait at once
         // and never yields - THUGPRO's SE_ATVDriver02 / 04 in Hotter Than Hell, on our THUG1 riders, hung the game.
@@ -857,6 +891,15 @@ export function convertLevelNodes(
     };
 
     writeQb(text);
+    if (goals !== null) {
+        // (TP-70: THUGPRO's goals_script, its global values - THUGPRO_G_* - with the node array's text)
+        const g: thugproGoals.GoalScripts = goals;
+        starts.set("goals_script", g.goalsScript);
+        if (g.globalsNs) {
+            text += g.globalsNs;
+            writeQb(text);
+        }
+    }
     report.push(
         `  nodes: ${converted.length} of ${array.length} kept ${valueText(stats)}; ${triggers.size} kill zones; ` +
             "TrickObject / Cluster kept as THUG1 has them",
@@ -947,6 +990,8 @@ export function cmdConvert(args: Args): void {
         const written = drivingScripts(port, prePath(args, "qb.pre")!, out, args.ns);
         if (written.length) print(`THUG1's driving scripts (PC-THUG1-22): ${written.join(", ")}`);
     }
+    // TP-70: THUGPRO's goal scripts, read from its install (none there: THUG1's goals_script as our port has it)
+    COMPAT.goalsInstall = port !== null && COMPAT.goals.enabled ? thugproGoals.openThugpro(args.thugpro) : null;
     // TPN-THUG1-1 ... TPN-THUG1-4: what is new in THUGPRO, read from its install (thugpro_new.ts); missing: warned, left out
     const install = new thugproNew.Install(args.thugpro);
     const okModels = new Set<string>();

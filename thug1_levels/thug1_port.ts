@@ -84,9 +84,12 @@ export const LEFT_OUT_PREFIXES = [
     ...GOAL_CODES.map((code) => `${code}_AddGoal`),
 ];
 // script_port's left-out commands THUG1's level scripts may use: THUG2 has their sounds (LoadSound is checked against
-// Data\sounds). (Obj_PlayAnim & co stay out: an animation THUG2 has may still not be loaded in the level - playing
-// one that isn't crashed Hawaii loading; the peds' THUG2 AI plays its own.)
-export const KEPT_IN = ["LoadSound"];
+// Data\sounds); GoalManager_HasWonGoal, THUG2's own command (false for a goal the goal manager hasn't or that isn't
+// won: the drivable cars' `if (GoalManager_HasWonGoal name=NY_Goal_Race) || ...` stay as THUG1 and THUGPRO have them,
+// not `GotParam thps3_port_never` - round TPGOALS; PC-THUG1-22's goals counted as won still say true).
+// (Obj_PlayAnim & co stay out: an animation THUG2 has may still not be loaded in the level - playing one that isn't
+// crashed Hawaii loading; the peds' THUG2 AI plays its own.)
+export const KEPT_IN = ["LoadSound", "GoalManager_HasWonGoal"];
 
 // Skeletons / animations THUG2's peds use (THUG1's THPS5_human ones aren't loaded by THUG2).
 export const HUMAN = ["THPS6_human", "animload_THPS6_human"] as const;
