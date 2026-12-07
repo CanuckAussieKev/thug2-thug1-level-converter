@@ -47,7 +47,9 @@ export const IMPLEMENTED: ReadonlyMap<string, string> = new Map([
         "PC-THUG1-11",
         "keys THUG2 hasn't the values of taken off: SoundType, AnimName / Extra_Anims (thug1_port.NodePass)",
     ],
-    ["PC-THUG1-12", "TrickObject / Cluster off climbing nodes and geometry without a scene sector (thug1_port, nodes)"],
+    // PC-THUG1-12 (TrickObject / Cluster off climbing nodes and geometry without a scene sector) retired in round
+    // TPMATCH-THUG1: THUGPRO's ports keep every node's TrickObject / Cluster as THUG1 has them, and THUG2's graffiti code
+    // (src/game/world/trick_objects.cpp) now tolerates a trick object whose sector the scene hasn't.
     ["PC-THUG1-13", "rail terrains THUG2 hasn't made THUG2's (nodes.fixTerrains)"],
     ["PC-THUG1-14", "path followers, peds and cars kept out of network games (nodes.absentInNetGames)"],
     ["PC-THUG1-15", "script statements THUG2 can't run left out, trigger scripts not brought taken off (script_port)"],
@@ -60,7 +62,7 @@ export const IMPLEMENTED: ReadonlyMap<string, string> = new Map([
     ["PC-THUG1-19", "level names thug1_<code> where THUG2 has the name (thug1_levels.levelName)"],
     [
         "PC-THUG1-20",
-        "collision face flags 0x2000-0x8000 dropped, skinned sectors left out of the scene (thug1.ts, geometry)",
+        "collision face flag 0x2000 (not taggable in THUG2) dropped, skinned sectors left out of the scene (thug1.ts, geometry)",
     ],
     [
         "PC-THUG1-21",

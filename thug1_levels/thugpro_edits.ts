@@ -639,8 +639,9 @@ function colEdits(
         const label = handEditsLib.nameText(c, names);
         const o = cb.get(c);
         if (o === undefined) {
-            if (old.faces.length) removed[label] = { faces: old.faces.length, remove: "all" };
-            else note("empty collision objects dropped (THUGPRO's exporter)", label);
+            // (an object without faces THUGPRO left out too: its exporter keeps them in NJ FL SD HI VC SJ VN, drops them in
+            // NY RU HN SC2 and most of HH - round TPMATCH-THUG1; the same "all" removal, faces 0)
+            removed[label] = { faces: old.faces.length, remove: "all" };
             continue;
         }
         const pairs: [number, number][] = []; // [THUG1 face, THUGPRO face]

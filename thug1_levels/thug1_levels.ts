@@ -85,13 +85,15 @@ export const BY_CODE: ReadonlyMap<string, LevelInfo> = new Map(LEVELS.map((info)
 // re-flagged its own copies of DJ / PH / SC (0 / 316 / 328 faces). Theirs is inverted, as the THPS3 and THPS4
 // converters do. Above: THUG1 sets 0x2000 on every face (476,641 of 476,641) - in
 // THUG2 it means "not taggable" (THUG2's own levels: 6,555 faces, mostly walls), which would make all of a THUG1 level
-// untaggable: dropped; 0x4000 (8,397) and 0x8000 (69,189) do nothing in THUG2 (below): dropped.
+// untaggable: dropped. 0x4000 (8,397) and 0x8000 (69,189) do nothing in THUG2 (below) and are kept as THUG1 has them:
+// THUGPRO's ports keep exactly those bits and drop 0x2000 (round TPMATCH-THUG1: 11 levels, 384,000 of their faces
+// compared by index - every face's flags equal THUG1's with 0x2000 cleared, bar the hand edits, TP-37).
 // THUG2's own bits above 0x1000: 0x2000 is "not taggable" - the graffiti feelers
 // ignore 0x1000 | 0x2000 (SetIgnore(0x3000, 0) at 0x0051DF71 / 0x0051E74B); 0x4000 and 0x8000 (on 4,535 / 40,513 of
 // THUG2's own faces - the park editor's shells, most levels) have no reader in THUG2's code: no feeler's ignore masks
 // (SetIgnore's callers: 0x10, 0x810, 0x90, 0x3000, require 0x20 / 0x50) and no test of those bits in the face flags
 // anywhere in the exe (every test / and with 0x4000 / 0x8000 is of other fields: CCollObj +0x08, pads, piece flags).
-export const FACE_KEEP = 0x1fff;
+export const FACE_KEEP = 0xdfff;
 
 export function faceFlags(flags: number): number {
     return flags & FACE_KEEP;
@@ -811,9 +813,8 @@ export function convertLevelNodes(
             thug1Port.levelScriptsNs(made, anims, new Set([...scripts.keys(), ...port.thug2.scripts]));
     }
     let text = nodes.nodeArrayNs(`${name}_NodeArray`, converted, names, kills) + extra;
-    // (a LevelGeometry TrickObject / Cluster whose sector the scene hasn't crashes ParseNodeArray)
-    const [stripped, cleared] = nodes.stripMissingTrickObjects(text, sectors);
-    text = stripped;
+    // (TrickObject / Cluster stay on every node, as THUG1 and THUGPRO have them: a trick object whose sector the scene
+    // hasn't is tolerated by the graffiti code - PC-THUG1-12 retired)
     fs.mkdirSync(outDir, { recursive: true });
     const qbPath = path.join(outDir, `${name}.qb`);
     // (network games: path followers, peds and cars kept out - no path manager or ped animations there -, restarts for the players)
@@ -858,7 +859,7 @@ export function convertLevelNodes(
     writeQb(text);
     report.push(
         `  nodes: ${converted.length} of ${array.length} kept ${valueText(stats)}; ${triggers.size} kill zones; ` +
-            `TrickObject taken off ${cleared} geometry nodes without a sector`,
+            "TrickObject / Cluster kept as THUG1 has them",
     );
     if (made !== null) {
         const counts = [...made.counts].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1]));
@@ -1014,7 +1015,7 @@ export function cmdConvert(args: Args): void {
                 );
             }
         }
-        const { triggers, starts, recheck } = convertLevelNodes(
+        const { starts, recheck } = convertLevelNodes(
             files,
             code,
             name,
@@ -1026,7 +1027,9 @@ export function cmdConvert(args: Args): void {
             null,
             tpNew,
         );
-        // (TPN-THUG1-4: THUGPRO's host-toggled level files, as they are)
+        // (TPN-THUG1-4: THUGPRO's host-toggled level files, as they are - and named by the level structure's
+        // more_level_qbs, as THUGPRO's is)
+        const moreQbs: string[] = [];
         for (const e of tpNew?.level.entries ?? []) {
             if (e.kind !== "file") continue;
             const data = install.read(tpNew!.level, e);
@@ -1039,11 +1042,14 @@ export function cmdConvert(args: Args): void {
             const target = path.join(out, ...e.target.replaceAll("<level>", name).split(/[\\/]/));
             fs.mkdirSync(path.win32.dirname(target), { recursive: true });
             fs.writeFileSync(target, data);
+            moreQbs.push(e.target.replaceAll("<level>", name));
             nodeReport.push(
                 `  TPN-THUG1-4 ${e.target.replaceAll("<level>", name)} (THUGPRO's host-toggled level changes)`,
             );
         }
-        convertGeometry(files, code, levelDir, name, report, (checksum) => triggers.has(checksum));
+        // (every trigger face keeps its flag, as THUGPRO's: the engine runs a face's node's TriggerScript only when the node
+        // has one - a THUG1 face flagged for a node without a script is harmless)
+        convertGeometry(files, code, levelDir, name, report, () => true);
         nodeReport = nodeReport.concat(recheck(levelDir));
         // (z-fighting: the scene's coplanar overlaps resolved, once its qb says what is drawn - zfight_resolve.ts)
         common.resolveZFight(levelDir, name, nodeReport);
@@ -1073,7 +1079,8 @@ export function cmdConvert(args: Args): void {
             default_stats: typeof defaultStats === "number" ? defaultStats : 6,
             lighting: struct ? common.lighting(struct) : {},
         };
-        for (const [k, v] of starts) entry[k] = v; // (startup_script / setup_script: THUG1's own, brought along)
+        for (const [k, v] of starts) entry[k] = v; // (startup_script / setup_script / goals_script: THUG1's own, brought along)
+        if (moreQbs.length) entry.more_level_qbs = moreQbs;
         manifest.levels.push(entry);
     }
     portedLevels.writeManifest(path.join(out, portedLevels.MANIFEST), manifest);

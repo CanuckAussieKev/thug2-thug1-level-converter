@@ -146,8 +146,8 @@ export function toThug2Col(
 ): thug2Col.ColFile {
     // Version 9 -> 10: the same objects, vertices and trees; the reaches computed (thug2_col.setReaches: THUG1 has
     // none, and zeros make the faces all but uncollidable). faceFlags(flags): a face's flags for THUG2. Trigger
-    // faces lose their flag unless keepTriggers(object checksum) (THUG2 runs a trigger face's node's TriggerScript
-    // without checking it exists).
+    // faces lose their flag unless keepTriggers(object checksum) (the engine runs a trigger face's node's TriggerScript
+    // only when it has one: src/engine/objects/trigger_component.cpp).
     const objects: thug2Col.ColObject[] = [];
     for (const original of col.objects) {
         checkTree(original, name);

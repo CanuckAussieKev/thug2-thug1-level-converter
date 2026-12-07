@@ -72,7 +72,17 @@ export const LEFT_OUT = [
     "GetGlobalFlag",
     "IsFlagSet",
 ];
-export const LEFT_OUT_PREFIXES = ["GoalManager_", "Goal_", "Chapter_", "CS_", "Cutscene"];
+// (<LV>_AddGoal_<name>: the single-player goals' registrations - THUGPRO's <LV>_Goals have none of them either, only
+// the multiplayer game modes' goals; goals_script's statements. Evidence: round TPMATCH-THUG1, 11 levels)
+export const GOAL_CODES = ["nj", "ny", "fl", "sd", "hi", "vc", "sj", "ru", "se", "sc", "dj", "ph", "vn", "hn", "sc2"];
+export const LEFT_OUT_PREFIXES = [
+    "GoalManager_",
+    "Goal_",
+    "Chapter_",
+    "CS_",
+    "Cutscene",
+    ...GOAL_CODES.map((code) => `${code}_AddGoal`),
+];
 // script_port's left-out commands THUG1's level scripts may use: THUG2 has their sounds (LoadSound is checked against
 // Data\sounds). (Obj_PlayAnim & co stay out: an animation THUG2 has may still not be loaded in the level - playing
 // one that isn't crashed Hawaii loading; the peds' THUG2 AI plays its own.)
@@ -446,11 +456,8 @@ export class NodePass {
             return this.whole(node, "level lights");
         }
         if (cls === "climbingnode") {
-            const s = this.whole(node, "climbing nodes");
-            // (TrickObject / Cluster: THUG2 registers the cluster's sector without checking it - not needed here)
-            s.removeFlag("TrickObject");
-            s.remove("Cluster");
-            return s;
+            // (TrickObject / Cluster kept: the graffiti code copes with a node whose sector the scene hasn't)
+            return this.whole(node, "climbing nodes");
         }
         if (cls === "levelobject") {
             const name = node.get("Name");
@@ -472,8 +479,14 @@ export class NodePass {
         if (cls === "gameobject") {
             const model = node.get("model");
             const named = typeof model === "string" && model.toLowerCase() !== "none";
-            if (named && !this.port.modelExists(model)) return this.leftOut("game objects (model not in THUG2)");
             if (!this.skeletonOk(node)) return this.leftOut("game objects (skeleton THUG2 doesn't load)");
+            if (named && !this.port.modelExists(model)) {
+                // (a game object whose model THUG2 hasn't - THUG1's goal pick-ups and props - stays as a node without
+                // a model, model="none", with its trigger script: how THUGPRO's ports have them. PC-THUG1-8)
+                const s = this.whole(node, "game objects (model not in THUG2: model none)");
+                s.set("model", "none");
+                return s;
+            }
             if (named) this.addRefs(model);
             return this.whole(node, "game objects");
         }
@@ -714,7 +727,8 @@ export function portScripts(
         if (script instanceof Name && !kills.has(script.value)) roots.push([script.value, runsBy(node, names)]);
     }
     const starts: [string, number][] = [];
-    for (const key of ["startup_script", "setup_script"]) {
+    // (goals_script too, as THUGPRO's level structures name it: THUG1's <LV>_Goals, its multiplayer game modes' goals)
+    for (const key of ["startup_script", "setup_script", "goals_script"]) {
         const value = struct?.get(key);
         if (value instanceof Name && tr.canBring(value.value)) {
             starts.push([key, value.value]);
