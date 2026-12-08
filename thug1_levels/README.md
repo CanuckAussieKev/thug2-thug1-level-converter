@@ -67,7 +67,8 @@ its BSP trees, textures written back byte-identical, qb files): 333 files.
 - Nodes: restarts (the Player1 restart first), rails, level geometry, KOTH crowns; kill zones: a trigger script
   calling `SK3_Killskater(_Water)`, a level's own `xx_KillSkater` or a level script that calls one (NY_KillWater)
   becomes THUG2's `SK3_KillSkater(_Water)` with the call's restart (`nodename=`), messages, colour and `Bail` /
-  `NoMessage`.
+  `NoMessage`; `skater:KillSkater` too. A script that does other work besides killing (Florida's
+  FL_Special_MissedCones: Kill / Create the cones, GoalManager_LoseGoal) is ported as it is, not as a kill zone.
 - The level's life (`thug1_port.ts`; `--static` leaves it out): THUG1's nodes are THUG2's predecessors, so they are
   kept nearly whole - waypoints, ledges / ladders (ClimbingNode), proximity nodes, sound emitters; LevelObjects as
   LevelObjects (moving and bouncy: cones, trash cans, chairs, with their rigid body settings); peds as THUG1's own

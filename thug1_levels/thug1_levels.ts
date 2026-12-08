@@ -725,14 +725,14 @@ export function convertLevelNodes(
         report.push(...r.report.map((l) => `  ${l}`));
         for (const s of r.skipped) report.push(`  THUGPRO new, left out: ${s}`);
     }
-    const restarts = new Set<number>();
+    // (the nodes a kill may name: any of the level's - KillSkater's node= takes a waypoint too, San Jose's stands' kills
+    // name TRW_teleport_seatsA...; addKillRestarts drops a name the converted level hasn't - round TPRULES)
+    const targets = new Set<number>();
     for (const n of array) {
         const nodeName = n instanceof Struct ? n.get("Name") : undefined;
-        if (n instanceof Struct && nodeName instanceof Name && nodes.classOf(n, names) === "restart") {
-            restarts.add(nodeName.value);
-        }
+        if (nodeName instanceof Name) targets.add(nodeName.value);
     }
-    let kills = nodes.killCommands(scriptQbs, restarts, names);
+    let kills = nodes.killCommands(scriptQbs, targets, names);
     let made: thug1Port.NodePass | null = null;
     let scripts = new Map<number, Buffer>();
     let extra = "";
@@ -1016,6 +1016,8 @@ export function cmdConvert(args: Args): void {
     // TP-73: THUGPRO's goal scripts, read from its install (none there: THUG1's goals_script as our port has it)
     COMPAT.goalsInstall = port !== null && COMPAT.goals.enabled ? thugproGoals.openThugpro(args.thugpro) : null;
     // TP-76: THUGPRO's kill zones, read from its install (none there: ours as they are)
+    // (the THUG2 sounds a kill's DeathSound may name - nodes.thug2Sound; round TPRULES)
+    nodes.useThug2Sounds(args.thug2);
     thugproKills.useInstall(COMPAT.killZones ? (COMPAT.goalsInstall ?? thugproGoals.openThugpro(args.thugpro)) : null);
     // TPN-THUG1-1 ... TPN-THUG1-4: what is new in THUGPRO, read from its install (thugpro_new.ts); missing: warned, left out
     const install = new thugproNew.Install(args.thugpro);
