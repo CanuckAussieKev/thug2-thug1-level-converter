@@ -663,6 +663,10 @@ export function portScripts(
     extraProvided: Iterable<number> = [], // (scripts the level gets otherwise: THUGPRO's, TPN-THUG1-3 - thugpro_new.ts)
     wonGoals: Iterable<string> = [], // (goals counted as won: PC-THUG1-22)
     made: NodePass | null = null, // (THUG1's own people: their Ped_InitAI anim lists - ownPedRewrites)
+    // (geometry nodes with collision and no scene sector: their Create / Kill are kept - THUG2's LevelGeometry Create /
+    // Kill reach the geometry only through calls that skip a null sector, the finding behind THPS3's PC-THPS3-17. THUG1's
+    // trigger planes the scripts kill once they fire: San Diego's TRGP_Bulb0n / windows, Slam City's pole_fall_coll)
+    collisionOnly: ReadonlySet<number> = new Set(),
 ): PortedScripts {
     // The scripts brought along (see the top). Returns the scripts {name: THUG2 bytes}, the THUG1 globals they use as
     // NeverScript text, the level structure's startup / setup script names kept, the report line. Trigger scripts not
@@ -702,6 +706,7 @@ export function portScripts(
         {
             provided,
             undrawn,
+            collisionOnly,
             objects,
             leftOut: LEFT_OUT,
             leftOutPrefixes: LEFT_OUT_PREFIXES,

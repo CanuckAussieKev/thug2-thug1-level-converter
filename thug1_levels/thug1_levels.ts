@@ -41,6 +41,7 @@ import { hex8, valueText } from "thug2-level-converter-core/lib/text.ts";
 import * as handEdits from "thug2-thugpro-compat/hand_edits.ts";
 import * as compat from "thug2-thugpro-compat/profile.ts";
 import * as thugproGoals from "thug2-thugpro-compat/thugpro_goals.ts";
+import * as thugproKills from "thug2-thugpro-compat/thugpro_kills.ts";
 import { applyTextEdits, DRIVING_EDITS } from "./driving.ts";
 import * as portChanges from "./port_changes.ts";
 import * as thug1 from "./thug1.ts";
@@ -148,6 +149,7 @@ export const COMPAT = {
     // (TP-73: THUGPRO's goal scripts - thug2-thugpro-compat/thugpro_goals.ts; the install, once cmdConvert opened it)
     goals: { enabled: false, engineOnly: new Set<number>() } as thugproGoals.GoalSettings,
     goalsInstall: null as thugproGoals.ThugproScripts | null,
+    killZones: false, // (TP-76: THUGPRO's kill zones - thug2-thugpro-compat/thugpro_kills.ts)
 };
 
 // The compatibility profile's THUG1 data (thug2-thugpro-compat/profile.ts): "thugpro" (the default) or "none". thugproNew: false
@@ -165,6 +167,7 @@ export function setCompat(name: string, thugproNew_ = true, ownChanges = true): 
     }
     COMPAT.portChanges = portChanges.load(ownChanges);
     COMPAT.goals = thugproGoals.goalSettings(profile.file("thug1_levels"));
+    COMPAT.killZones = thugproKills.killSettings(profile.file("thug1_levels")).enabled;
     COMPAT.levelNames = new Map(
         Object.entries(profile.section("thug1_levels", "level_names")).map(([k, v]) => [k.toLowerCase(), String(v)]),
     );
@@ -535,6 +538,23 @@ function undrawnOf(
     return out;
 }
 
+// The geometry nodes with no scene sector that THUG1's collision has an object for (collision only: trigger planes,
+// invisible walls) - their Create / Kill are safe in THUG2 (thug1Port.portScripts' collisionOnly).
+function collisionOnlyOf(
+    files: Files,
+    code: string,
+    converted: readonly Struct[],
+    sectors: ReadonlySet<number>,
+    names: ReadonlyMap<number, string>,
+): Set<number> {
+    const base = baseOf(code);
+    if (!files.has(`${base}.col.xbx`)) return new Set();
+    const objects = new Set(
+        thug1.readCol(need(files, `${base}.col.xbx`), `${base}.col.xbx`).objects.map((o) => o.checksum),
+    );
+    return new Set([...undrawnOf(converted, sectors, names)].filter((v) => objects.has(v)));
+}
+
 function prepareNewScripts(
     tpNew: NewContext,
     port: thug1Port.Thug1Port,
@@ -760,6 +780,8 @@ export function convertLevelNodes(
         }
     }
     if (pc.on("PC-THUG1-1")) kills = nodes.addKillRestarts(converted, kills, names);
+    // TP-76: the kill zones as THUGPRO's (thug2-thugpro-compat/thugpro_kills.ts; its install set by the command)
+    kills = thugproKills.killZones(name, kills, converted, names, report);
     const triggers = nodes.killTriggerNames(converted, kills);
     let scriptReport = "";
     let newScripts: NewScripts | null = null;
@@ -784,6 +806,7 @@ export function convertLevelNodes(
             won === undefined ? adds : [...adds, ...port.driving],
             won ?? [],
             made,
+            collisionOnlyOf(files, code, converted, sectors, names),
         );
         scripts = ported.scripts;
         if (tpNew !== null) {
@@ -992,6 +1015,8 @@ export function cmdConvert(args: Args): void {
     }
     // TP-73: THUGPRO's goal scripts, read from its install (none there: THUG1's goals_script as our port has it)
     COMPAT.goalsInstall = port !== null && COMPAT.goals.enabled ? thugproGoals.openThugpro(args.thugpro) : null;
+    // TP-76: THUGPRO's kill zones, read from its install (none there: ours as they are)
+    thugproKills.useInstall(COMPAT.killZones ? (COMPAT.goalsInstall ?? thugproGoals.openThugpro(args.thugpro)) : null);
     // TPN-THUG1-1 ... TPN-THUG1-4: what is new in THUGPRO, read from its install (thugpro_new.ts); missing: warned, left out
     const install = new thugproNew.Install(args.thugpro);
     const okModels = new Set<string>();
