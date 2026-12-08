@@ -145,7 +145,7 @@ export const COMPAT = {
     new: new Map<string, thugproNew.NewLevel>(),
     // (our own changes - port_changes.ts: read whatever the profile)
     portChanges: portChanges.load(),
-    // (TP-70: THUGPRO's goal scripts - thug2-thugpro-compat/thugpro_goals.ts; the install, once cmdConvert opened it)
+    // (TP-73: THUGPRO's goal scripts - thug2-thugpro-compat/thugpro_goals.ts; the install, once cmdConvert opened it)
     goals: { enabled: false, engineOnly: new Set<number>() } as thugproGoals.GoalSettings,
     goalsInstall: null as thugproGoals.ThugproScripts | null,
 };
@@ -847,7 +847,7 @@ export function convertLevelNodes(
             newReported = true;
         }
         if (COMPAT.goalsInstall !== null && port !== null) {
-            // (TP-70: THUGPRO's goal scripts - its goals_script replacing ours, the goal scripts it reaches that ours
+            // (TP-73: THUGPRO's goal scripts - its goals_script replacing ours, the goal scripts it reaches that ours
             // hasn't, THUGPRO's global ones they call; thug2-thugpro-compat/thugpro_goals.ts)
             const data = fs.readFileSync(qbPath);
             const defined = new Set(new qb.QbFile(data, "qb", true).scripts.keys());
@@ -892,7 +892,7 @@ export function convertLevelNodes(
 
     writeQb(text);
     if (goals !== null) {
-        // (TP-70: THUGPRO's goals_script, its global values - THUGPRO_G_* - with the node array's text)
+        // (TP-73: THUGPRO's goals_script, its global values - THUGPRO_G_* - with the node array's text)
         const g: thugproGoals.GoalScripts = goals;
         starts.set("goals_script", g.goalsScript);
         if (g.globalsNs) {
@@ -990,7 +990,7 @@ export function cmdConvert(args: Args): void {
         const written = drivingScripts(port, prePath(args, "qb.pre")!, out, args.ns);
         if (written.length) print(`THUG1's driving scripts (PC-THUG1-22): ${written.join(", ")}`);
     }
-    // TP-70: THUGPRO's goal scripts, read from its install (none there: THUG1's goals_script as our port has it)
+    // TP-73: THUGPRO's goal scripts, read from its install (none there: THUG1's goals_script as our port has it)
     COMPAT.goalsInstall = port !== null && COMPAT.goals.enabled ? thugproGoals.openThugpro(args.thugpro) : null;
     // TPN-THUG1-1 ... TPN-THUG1-4: what is new in THUGPRO, read from its install (thugpro_new.ts); missing: warned, left out
     const install = new thugproNew.Install(args.thugpro);
