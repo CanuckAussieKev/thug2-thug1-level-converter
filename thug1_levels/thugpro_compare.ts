@@ -443,6 +443,15 @@ function extract(thug1: string, thugpro: string, codes: readonly string[], thug2
             },
         ]),
     );
+    // TP-77: the nodes whose TriggerScript THUGPRO took off (thugpro_edits.handEdits triggersOff)
+    const triggersOff: Record<string, unknown> = {
+        _register: "TP-77",
+        _source:
+            "THUGPRO's installed data\\pre\\<level>_scripts.prx node arrays against THUG1's own: the nodes THUG1 gives a " +
+            "TriggerScript and THUGPRO's port none (its goal triggers - THUGPRO ports no goals). Our port runs THUG1's " +
+            "script outside network games and nothing in them (thug1_levels.netTriggersOff). Extracted by `node " +
+            "thug1_levels/thugpro_compare.ts --extract-thugpro` (thugpro_edits.handEdits; never typed in)",
+    };
     for (const [code, key] of portKeys(thug1, thugpro, codes)) {
         const t1 = thug1Side(thug1, code);
         const tp = thugproSide(thugpro, key);
@@ -456,9 +465,11 @@ function extract(thug1: string, thugpro: string, codes: readonly string[], thug2
         for (const [k, v] of Object.entries(hand.edits)) sections.get(k)![code] = v;
         print(`    hand edits: ${editCounts(hand.edits).join(", ") || "none"}`);
         for (const n of hand.notes) print(`    not taken: ${n}`);
+        if (hand.triggersOff.length) triggersOff[code] = hand.triggersOff;
     }
     profile.spawns = section;
     for (const [k, v] of sections) profile[k] = v;
+    profile.net_trigger_scripts_off = triggersOff;
     // (TPN-THUG1-1 ... TPN-THUG1-4, before port_changes: the user's order - THUGPRO's data, what is new in THUGPRO, our own)
     const own = profile.port_changes;
     delete profile.port_changes;

@@ -427,6 +427,9 @@ function linkNames(n: Struct, s: Side, names: ReadonlyMap<number, string>): stri
 export interface HandEdits {
     edits: handEditsLib.LevelEdits;
     notes: string[]; // what isn't taken, by kind ("kind: count - examples")
+    // (TP-77: the nodes whose TriggerScript THUGPRO took off - goal triggers, its port drops THUG1's goals; ours keeps
+    // them outside network games: thug1_levels.netTriggersOff - round FIX B6)
+    triggersOff: string[];
 }
 
 export function handEdits(t1: Side, tp: Side): HandEdits {
@@ -457,6 +460,7 @@ export function handEdits(t1: Side, tp: Side): HandEdits {
     const reused: Record<string, handEditsLib.Placement & { values: Record<string, handEditsLib.Json> }> = {};
     const links: Record<string, string[]> = {};
     const added: Record<string, handEditsLib.Json>[] = [];
+    const triggersOff: string[] = [];
     const addedNames = new Set(
         tp.nodes
             .filter((m) => classText(m, tp.names).toLowerCase() === "railnode")
@@ -506,6 +510,7 @@ export function handEdits(t1: Side, tp: Side): HandEdits {
             const b = kb.get(key);
             if (KEYS_ELSEWHERE.has(key) || same(a, b, names)) continue;
             if (key === qb.checksum("TriggerScript")) {
+                if (b === undefined) triggersOff.push(name);
                 note(
                     b === undefined
                         ? "trigger scripts taken off (goals: THUGPRO doesn't port them)"
@@ -601,6 +606,7 @@ export function handEdits(t1: Side, tp: Side): HandEdits {
     return {
         edits,
         notes: [...notes].map(([k, list]) => `${k}: ${list.length} - ${list.slice(0, 5).join(" ")}`),
+        triggersOff,
     };
 }
 

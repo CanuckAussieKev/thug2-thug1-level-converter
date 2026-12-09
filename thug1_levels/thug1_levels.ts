@@ -142,7 +142,37 @@ export const COMPAT = {
     goals: { enabled: false, engineOnly: new Set<number>() } as thugproGoals.GoalSettings,
     goalsInstall: null as thugproGoals.ThugproScripts | null,
     killZones: false, // (TP-76: THUGPRO's kill zones - thug2-thugpro-compat/thugpro_kills.ts)
+    // (TP-77: the nodes whose TriggerScript THUGPRO's port took off, by level code in lower case - netTriggersOff)
+    netTriggersOff: new Map<string, string[]>(),
 };
+
+// TP-77 (thug2-thugpro-compat/thugpro/thug1_levels.json net_trigger_scripts_off): the nodes THUGPRO's port gives no
+// TriggerScript - THUG1's goal triggers: rails, gap and teleport surfaces, goal objects - run nothing in a network game,
+// as THUGPRO's, and THUG1's script elsewhere. The node array's text (before nodes.shareNodeFields) gets
+// `TriggerScript=thug2decomp_net_<node>` on each, and that script: `if InNetGame { } else { <THUG1's script> <...> }`
+// (the caller's parameters passed on). A node whose script is a kill zone is left to TP-76 (thugpro_kills.ts); a node
+// the level hasn't, or without a TriggerScript, is skipped. Returns the text and the nodes changed.
+export function netTriggersOff(
+    text: string,
+    off: readonly string[],
+    kills: ReadonlyMap<number, string>,
+): { text: string; nodes: number } {
+    if (!off.length) return { text, nodes: 0 };
+    const wanted = new Map(off.map((n) => [qb.checksum(n), n]));
+    const scripts: string[] = [];
+    const out = text.replace(/\{[^{}]*\}/g, (node) => {
+        const name = /\bName=(#?\w+)/.exec(node);
+        const own = name ? wanted.get(nodes.nameValue(name[1]!)) : undefined;
+        const script = /\bTriggerScript=(#?\w+)/.exec(node);
+        if (own === undefined || !script || kills.has(nodes.nameValue(script[1]!))) return node;
+        const dispatcher = `thug2decomp_net_${own}`;
+        scripts.push(
+            `script ${dispatcher} {\n    if InNetGame {\n    } else {\n        ${script[1]} <...> \n    }\n}\n`,
+        );
+        return node.replace(script[0], `TriggerScript=${dispatcher}`);
+    });
+    return { text: scripts.length ? `${out}\n${scripts.join("")}` : out, nodes: scripts.length };
+}
 
 // The compatibility profile's THUG1 data (thug2-thugpro-compat/profile.ts): "thugpro" (the default) or "none". thugproNew: false
 // leaves the profile's thugpro_new out (--no-thugpro-new); ownChanges: false switches our own changes that aren't
@@ -165,6 +195,11 @@ export function setCompat(name: string, thugproNew_ = true, ownChanges = true): 
     );
     COMPAT.spawns = new Map(
         Object.entries(profile.section("thug1_levels", "spawns")).map(([k, v]) => [k.toLowerCase(), v as SpawnEdits]),
+    );
+    COMPAT.netTriggersOff = new Map(
+        Object.entries(profile.section("thug1_levels", "net_trigger_scripts_off"))
+            .filter(([k]) => !k.startsWith("_"))
+            .map(([k, v]) => [k.toLowerCase(), v as string[]]),
     );
     COMPAT.edits = new Map();
     for (const [section] of handEdits.SECTIONS) {
@@ -845,6 +880,10 @@ export function convertLevelNodes(
     const marked = absent + spawns;
     text = netText;
     if (marked) report.push(`  ${marked} node(s) changed for network games`);
+    // TP-77: THUG1's trigger scripts THUGPRO's port took off - nothing in network games (round FIX B6)
+    const off = netTriggersOff(text, COMPAT.netTriggersOff.get(code.toLowerCase()) ?? [], kills);
+    text = off.text;
+    if (off.nodes) report.push(`TP-77: ${off.nodes} node(s) run their trigger script outside network games only`);
 
     let newReported = false;
     let goalsReported = false;

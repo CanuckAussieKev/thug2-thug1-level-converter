@@ -7,7 +7,16 @@ import { checksum, Name, Struct, Vector } from "thug2-level-converter-core/level
 import { zfightGates } from "thug2-level-converter-core/level_port/zfight_gate.ts";
 import { applyTextEdits, DRIVING_EDITS } from "./driving.ts";
 import * as portChanges from "./port_changes.ts";
-import { applySpawns, COMPAT, faceFlags, levelName, ownName, setCompat, skyName } from "./thug1_levels.ts";
+import {
+    applySpawns,
+    COMPAT,
+    faceFlags,
+    levelName,
+    netTriggersOff,
+    ownName,
+    setCompat,
+    skyName,
+} from "./thug1_levels.ts";
 
 const struct = (level: string, load: string): Struct =>
     new Struct([
@@ -152,4 +161,27 @@ zfightGates("thug1", {
     thug1_sc: 202, // measured 1
     vc: 477, // measured 221
     vn: 248, // measured 38
+});
+
+test("TP-77: a trigger script THUGPRO took off runs outside network games only; kill zones left to TP-76 (round FIX B6)", () => {
+    // (THUGPRO's nj_scripts.prx gives TRG_G_PS_MuskaSUV no TriggerScript; THUG1's NJ.qb: TRG_G_PS_MuskaSUVScript - audit set2 C14)
+    const text =
+        "NJ_NodeArray = [\n    {\n        Name=TRG_G_PS_MuskaSUV\n        Class=Vehicle\n        TriggerScript=TRG_G_PS_MuskaSUVScript\n    }\n" +
+        "    {\n        Name=TRG_Other\n        TriggerScript=TRG_OtherScript\n    }\n" +
+        "    {\n        Name=TRGP_Kill\n        TriggerScript=TRGP_KillScript\n    }\n]\n";
+    const kills = new Map([[checksum("TRGP_KillScript"), "SK3_KillSkater"]]);
+    const got = netTriggersOff(text, ["TRG_G_PS_MuskaSUV", "TRGP_Kill", "Not_There"], kills);
+    assert.equal(got.nodes, 1);
+    assert.match(
+        got.text,
+        /Name=TRG_G_PS_MuskaSUV\n\s+Class=Vehicle\n\s+TriggerScript=thug2decomp_net_TRG_G_PS_MuskaSUV\n/,
+    );
+    assert.match(got.text, /TriggerScript=TRG_OtherScript/);
+    assert.match(got.text, /TriggerScript=TRGP_KillScript/);
+    assert.ok(
+        got.text.endsWith(
+            "script thug2decomp_net_TRG_G_PS_MuskaSUV {\n    if InNetGame {\n    } else {\n        TRG_G_PS_MuskaSUVScript <...> \n    }\n}\n",
+        ),
+    );
+    assert.deepEqual(netTriggersOff(text, [], kills), { text, nodes: 0 });
 });
