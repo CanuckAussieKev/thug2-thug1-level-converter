@@ -680,8 +680,19 @@ export function portScripts(
         const context = objectContext(x, names);
         if (named(x) && context) objects.set(nameValue(x), context);
     }
+    // (the kill scripts the node array writes - those a kept node triggers, nodes.nodeArrayNs. Another script found to
+    // kill - spawned or called by a script, not a node's TriggerScript - is brought along as a script with its own kill
+    // (ownKills): Hollywood's SE_SqushPlayer, the moving quarter pipe's squash rect (`skater:sk3_killskater
+    // nodename=TRG_02` every 15 frames while the skater is inside), as THUG1's SE.pre SE_scripts.qb and THUGPRO's
+    // HH_scripts.prx hh_scripts.qb have it. Round FIX: provided, it was written nowhere - SE_QP_Move spawned a script
+    // the level hasn't.)
+    const triggered = new Set<number>();
+    for (const n of converted) {
+        const t = n.get("TriggerScript");
+        if (t instanceof Name && kills.has(t.value)) triggered.add(t.value);
+    }
     const provided = new Set([
-        ...kills.keys(),
+        ...triggered,
         ...["LoadTerrain", "LoadAllParticleTextures", "load_level_anims"].map(checksum),
         ...extraProvided,
     ]);
@@ -712,6 +723,7 @@ export function portScripts(
             leftOutPrefixes: LEFT_OUT_PREFIXES,
             animCheck: true,
             keptIn: KEPT_IN,
+            ownKills: [...kills.keys()].filter((k) => !triggered.has(k)),
             strictConditions: true,
             // (THUG1's ProximNodes are kept as THUG2's: their scripts' `if inside` is THUG2's Inside command)
             proximInside: true,
