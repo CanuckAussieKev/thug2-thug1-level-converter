@@ -7,13 +7,22 @@ import { checksum, Name, Struct, Vector } from "thug2-level-converter-core/level
 import { zfightGates } from "thug2-level-converter-core/level_port/zfight_gate.ts";
 import { applyTextEdits, DRIVING_EDITS } from "./driving.ts";
 import * as portChanges from "./port_changes.ts";
-import { applySpawns, COMPAT, levelName, ownName, setCompat, skyName } from "./thug1_levels.ts";
+import { applySpawns, COMPAT, faceFlags, levelName, ownName, setCompat, skyName } from "./thug1_levels.ts";
 
 const struct = (level: string, load: string): Struct =>
     new Struct([
         [new Name(checksum("level")), level],
         [new Name(checksum("load_script")), new Name(checksum(load))],
     ]);
+
+test("faceFlags: THUG1's camera bit 0x80 kept as THUG1 has it, in every level (round FIX B2)", () => {
+    // Read by hand: THUG1's Data\pre\DJcol.pre, Levels\DJ\DJ.col.xbx, object 228, face 0 - bytes `84 20`: flags
+    // 0x2084 (0x80 on the solid world, as THUG1's DJ ships; THUG1's camera ignores 0x90 - THUG1 exe 0x0044C80E
+    // push 0x90). The port keeps 0x84 (0x2000 dropped), not the inverted 0x4 the converters made before.
+    assert.equal(faceFlags(0x2084), 0x84);
+    // a face without 0x80 stays without (only 0x2000 dropped)
+    assert.equal(faceFlags(0x2004), 0x4);
+});
 
 test("ownName: the level= of a structure loaded by Load_<level>", () => {
     assert.equal(ownName(struct("NJ", "Load_NJ")), "nj");

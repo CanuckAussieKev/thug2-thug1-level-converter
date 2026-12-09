@@ -80,12 +80,13 @@ export const LEVELS: readonly LevelInfo[] = [
 ];
 export const BY_CODE: ReadonlyMap<string, LevelInfo> = new Map(LEVELS.map((info) => [info[0].toLowerCase(), info]));
 
-// THUG1's collision face flags in THUG2: the same meanings up to 0x1000 (0x80: the camera passes through, as THUG2's -
-// THUG1's own levels set it on under 7% of their faces: lamps, trees, fences, triggers). Not in OLD_CAMERA_FLAG's
-// levels, though: THUG1 shipped those with the THPS3 / THPS4 meaning (0x80 where the camera collides - the solid world:
-// DJ 6,596 of 7,120 faces, PH 8,596 of 10,120, SC 10,692 of 13,114, the skate shop THPS4's own 6,141 of 19,724); THUG2
-// re-flagged its own copies of DJ / PH / SC (0 / 316 / 328 faces). Theirs is inverted, as the THPS3 and THPS4
-// converters do. Above: THUG1 sets 0x2000 on every face (476,641 of 476,641) - in
+// THUG1's collision face flags in THUG2: the same meanings up to 0x1000 - 0x80 included: THUG1's skater camera, as
+// THUG2's, passes through faces with 0x80 (its probe ignores 0x90: 0x0044C808 push 0 / 0x0044C80E push 0x90 before
+// the set-ignore call in THUG1's exe), so every THUG1 level's bit is copied as it is. That holds for the levels THUG1
+// took over from THPS3 / THPS4 too (DJ, PH, SC, the skate shop), although they carry 0x80 on the solid world (DJ 6,596
+// of 7,120 faces, PH 8,596 of 10,120, SC 10,692 of 13,114): THUG1's camera passes through those faces in THUG1 itself,
+// and a port plays as THUG1 does (round FIX B2 - the earlier converters inverted these four levels' bit, which made
+// their camera unlike THUG1's on 25,884 + 4,470 faces). Above: THUG1 sets 0x2000 on every face (476,641 of 476,641) - in
 // THUG2 it means "not taggable" (THUG2's own levels: 6,555 faces, mostly walls), which would make all of a THUG1 level
 // untaggable: dropped. 0x4000 (8,397) and 0x8000 (69,189) do nothing in THUG2 (below) and are kept as THUG1 has them:
 // THUGPRO's ports keep exactly those bits and drop 0x2000 (round TPMATCH-THUG1: 11 levels, 384,000 of their faces
@@ -99,15 +100,6 @@ export const FACE_KEEP = 0xdfff;
 
 export function faceFlags(flags: number): number {
     return flags & FACE_KEEP;
-}
-
-// The levels whose face flag 0x80 has THPS3 / THPS4's meaning (the camera collides): inverted for THUG2.
-export const OLD_CAMERA_FLAG: ReadonlySet<string> = new Set(["dj", "ph", "sc", "skateshop"]);
-export const FACE_CAMERA = 0x0080;
-
-// The face flags function for level `code`.
-export function faceFlagsOf(code: string): (flags: number) => number {
-    return OLD_CAMERA_FLAG.has(code.toLowerCase()) ? (flags) => faceFlags(flags ^ FACE_CAMERA) : faceFlags;
 }
 
 interface Args {
@@ -459,7 +451,7 @@ export function convertGeometry(
     if (keepTriggers !== null) {
         if (!files.has(`${base}.col.xbx`)) throw new FormatError(`${code}: no collision in the archives`);
         const col1 = thug1.readCol(need(files, `${base}.col.xbx`), `${base}.col.xbx`);
-        col = thug1.toThug2Col(col1, keepTriggers, faceFlagsOf(code), base);
+        col = thug1.toThug2Col(col1, keepTriggers, faceFlags, base);
         // (TP-37 ... TP-39: THUGPRO's collision edits - hand_edits.ts)
         const edits = COMPAT.edits.get(code.toLowerCase());
         if (edits !== undefined) [col, editReport] = handEdits.applyColEdits(col, edits, code);
