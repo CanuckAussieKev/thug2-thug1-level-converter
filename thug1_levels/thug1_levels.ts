@@ -32,6 +32,7 @@ import * as scriptCheck from "thug2-level-converter-core/level_port/script_check
 import * as scriptPort from "thug2-level-converter-core/level_port/script_port.ts";
 import * as staging from "thug2-level-converter-core/level_port/staging.ts";
 import * as tex from "thug2-level-converter-core/level_port/tex.ts";
+import * as thug2Col from "thug2-level-converter-core/level_port/thug2_col.ts";
 import * as thug2Scene from "thug2-level-converter-core/level_port/thug2_scene.ts";
 import { exitWith, isMain, print, runMain } from "thug2-level-converter-core/lib/cli.ts";
 import { parseConverterArgs } from "thug2-level-converter-core/lib/converter_args.ts";
@@ -965,6 +966,18 @@ export function convertLevelNodes(
     }
     // (cmdConvert redoes the .qb with this once the collision is written: nodes.groundRestarts)
     const recheck = (levelDir: string): string[] => {
+        // (THUG2 plays the sounds of the terrains a level's LoadTerrain loads: every terrain the written collision's
+        // faces have is loaded: nodes.withLoadTerrain, round TERRAINSOUND)
+        const col = thug2Col.readCol(
+            fs.readFileSync(path.join(levelDir, `${name}.col.xbx`)),
+            name,
+            [thug2Col.VERSION],
+            {
+                tree: false,
+            },
+        );
+        text = nodes.withLoadTerrain(text, nodes.terrainNames(nodes.colTerrains(col)));
+        writeQb(text);
         if (!pc.on("PC-THUG1-5")) return []; // (our own change - port_changes.ts)
         const [changed, groundReport] = nodes.groundRestartsAt(text, levelDir, name);
         if (groundReport.length) writeQb(changed);
