@@ -178,7 +178,8 @@ export class Thug1Translator extends scriptPort.Translator {
         discover: boolean,
     ): scriptPort.Tok[] {
         // (PC-THUG1-22: `GoalManager_HasWonGoal name=<a goal counted as won>` -> `NOT GotParam <never>`, always true - the
-        // whole condition, or each such test inside an expression: New Jersey's `(... Race6) or (<currentchapter> > 0)`)
+        // whole condition; each such test inside an expression - New Jersey's `(... Race6) or (<currentchapter> > 0)` -
+        // `1 = 1`)
         const content = toks.filter((t) => !scriptPort.EOL.includes(t.t));
         const wonAt = (k: number): boolean => {
             const [command, key, equals, goal] = content.slice(k, k + 4);
@@ -200,8 +201,12 @@ export class Thug1Translator extends scriptPort.Translator {
             const out: scriptPort.Tok[] = [];
             for (let k = 0; k < content.length; k++) {
                 if (wonAt(k)) {
+                    // (inside an expression no `not`: neither the game's expression reader nor the TS translation
+                    // takes one there - `1 = 1`, an integer comparison, is true)
                     this.note("goal counted as won (PC-THUG1-22)");
-                    out.push(new scriptPort.Tok(0x39, Buffer.alloc(0), content[k]!.i), ...this.never(content[k]!.i));
+                    const one = (): scriptPort.Tok =>
+                        new scriptPort.Tok(0x17, Buffer.from([1, 0, 0, 0]), content[k]!.i);
+                    out.push(one(), new scriptPort.Tok(0x07, Buffer.alloc(0), content[k]!.i), one());
                     k += 3;
                 } else out.push(content[k]!);
             }
