@@ -25,6 +25,7 @@ import * as common from "thug2-level-converter-core/level_port/common.ts";
 import * as geometry from "thug2-level-converter-core/level_port/geometry.ts";
 import * as nodes from "thug2-level-converter-core/level_port/nodes.ts";
 import * as portedLevels from "thug2-level-converter-core/level_port/ported_levels.ts";
+import * as proximHide from "thug2-level-converter-core/level_port/proxim_hide.ts";
 import * as prx from "thug2-level-converter-core/level_port/prx.ts";
 import * as qb from "thug2-level-converter-core/level_port/qb.ts";
 import { Name, Struct } from "thug2-level-converter-core/level_port/qb.ts";
@@ -1168,6 +1169,10 @@ export function cmdConvert(args: Args): void {
         // has one - a THUG1 face flagged for a node without a script is harmless)
         convertGeometry(files, code, levelDir, name, report, () => true);
         nodeReport = nodeReport.concat(recheck(levelDir));
+        // (round NOHIDE: no proximity hiding - the proximity nodes' statements that hide what their other side shows
+        // (Venice's zones, San Jose's boxes, the Fire Station's interior) rewritten to keep it shown, the mood they set
+        // kept - core proxim_hide.ts; before the z-fighting pass, which reads what the scripts show and hide)
+        nodeReport.push(`  ${proximHide.noHideFolder(levelDir, name)}`);
         // (z-fighting: the scene's coplanar overlaps resolved, once its qb says what is drawn - zfight_resolve.ts)
         common.resolveZFight(levelDir, name, nodeReport);
         report = report.concat(nodeReport);
