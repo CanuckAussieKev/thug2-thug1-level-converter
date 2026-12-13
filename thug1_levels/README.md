@@ -107,8 +107,9 @@ its BSP trees, textures written back byte-identical, qb files): 333 files.
   and make_menu_level installs them in the overlay. Every drivable car is there and drivable in free skate, as a
   completed THUG1 save has them (`drivable_cars.ts`: a node whose TriggerScript reaches SetupDrivableCar; the
   GoalManager_HasWonGoal goals of the ifs around its Create count as won): NJ's rally car, NY's Impala, FL's police car,
-  SD's gardener's cart, HI's El Camino, VC's leaf blower and limo, RU's Lada, Hotter Than Hell's baja. Not in network
-  games (THUG1's own `if ! InMultiplayerGame`).
+  SD's gardener's cart, HI's El Camino, VC's leaf blower and limo, RU's Lada, Hotter Than Hell's baja. THUGPRO's script entries that cut a car's way (its creation or its trigger
+  script: THUGPRO's form names neither the car nor another script on the way) are taken back for THUG1's - 8 of them.
+  Not in network games (THUG1's own `if ! InMultiplayerGame`).
 
 The shared code (THUG2 writers, geometry conversion, nodes, installing) is in `thug2-level-converter-core/level_port`, used by
 `thug2-thps4-level-converter/thps4_levels` too.

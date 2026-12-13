@@ -45,7 +45,7 @@ import * as handEdits from "thug2-thugpro-compat/hand_edits.ts";
 import * as compat from "thug2-thugpro-compat/profile.ts";
 import * as thugproGoals from "thug2-thugpro-compat/thugpro_goals.ts";
 import * as thugproKills from "thug2-thugpro-compat/thugpro_kills.ts";
-import { carUnlocks } from "./drivable_cars.ts";
+import { type CarUnlocks, carsCreatedFrom, carUnlocks } from "./drivable_cars.ts";
 import { applyTextEdits, DRIVING_EDITS } from "./driving.ts";
 import * as portChanges from "./port_changes.ts";
 import * as thug1 from "./thug1.ts";
@@ -218,7 +218,7 @@ export function setCompat(name: string, thugproNew_ = true, ownChanges = true): 
 }
 
 // Our own changes that take THUGPRO's entries back for THUG1's own data (port_changes.overrides - PC-THUG1-21 VC <-> SJ
-// as THUG1 has it, PC-THUG1-22 the drivable limo's scripts): those thugpro_new entries and TP-34 nodes left out. An
+// as THUG1 has it; PC-THUG1-22's drivable cars take theirs back by rule: keepsTheWay): those thugpro_new entries and TP-34 nodes left out. An
 // override naming nothing that's there (with the section loaded) is an error: the data and the register disagree.
 function applyOverrides(): void {
     for (const o of portChanges.overrides(COMPAT.portChanges, "thugpro_new")) {
@@ -380,6 +380,7 @@ export function absentInNetGames(node: Struct): boolean {
     return node.entries.some(([k, v]) => k === null && v instanceof Name && v.value === ABSENT_IN_NET_GAMES);
 }
 const ABSENT_IN_NET_GAMES = qb.checksum("AbsentInNetGames");
+const CREATED_AT_START = qb.checksum("CreatedAtStart");
 
 // (round THUG1ALL) THUGPRO's value changes (TP-35) without those to nodes absent in net games that it leaves absent:
 // THUGPRO is a source only for net games (the user, 2026-12-13), and such a change shows only outside them - the node
@@ -627,6 +628,7 @@ function prepareNewScripts(
     kills: ReadonlyMap<number, string>,
     names: Map<number, string>,
     sectors: ReadonlySet<number>,
+    cars: CarUnlocks | null = null,
 ): NewScripts {
     const out: NewScripts = { adds: new Map(), later: [], report: [], levelNodes: levelNodesOf(tpNew.side, converted) };
     const files = new Map<string, Map<number, Buffer>>();
@@ -657,6 +659,12 @@ function prepareNewScripts(
         if (code === undefined || thugproNew.crc(code) !== e.crc32) {
             const why = code === undefined ? `not in THUGPRO's ${e.file}` : "THUGPRO's script differs (checksum)";
             out.report.push(`  THUGPRO new, left out: ${e.id} ${e.op} ${e.target}: ${why}`);
+            continue;
+        }
+        if (cars !== null && cars.scripts.has(name) && !keepsTheWay(code, name, cars)) {
+            out.report.push(
+                `  THUGPRO new, left out: ${e.id} ${e.op} ${e.target}: on a drivable car's way, THUGPRO's leaves the car out (PC-THUG1-22)`,
+            );
             continue;
         }
         if (e.op === "add") {
@@ -693,6 +701,39 @@ function prepareNewScripts(
         if (t instanceof Name && addEntries.has(t.value) && !out.adds.has(t.value)) n.remove("TriggerScript");
     }
     return out;
+}
+
+// (PC-THUG1-22, round BATCH11) TP-34's CreatedAtStart taken off a drivable car (Hotter Than Hell's baja, there from the
+// start in THUG1) taken back: the car stays THUG1's.
+function keepCarsAtStart(
+    edits: handEdits.LevelEdits | undefined,
+    cars: CarUnlocks | null,
+    report: string[],
+): handEdits.LevelEdits | undefined {
+    const off = edits?.created_at_start?.off;
+    if (edits === undefined || off === undefined || !cars?.cars.length) return edits;
+    const isCar = new Set(cars.cars);
+    const kept = off.filter((n) => !isCar.has(handEdits.checksumOf(n)));
+    if (kept.length === off.length) return edits;
+    const back = off.filter((n) => isCar.has(handEdits.checksumOf(n)));
+    report.push(
+        `TP-34 taken back, a drivable car's (PC-THUG1-22): ${back.join(", ")} created at start as THUG1 has it`,
+    );
+    return { ...edits, created_at_start: { ...edits.created_at_start, off: kept } };
+}
+
+// (PC-THUG1-22, round BATCH11) Whether THUGPRO's form of a script on a drivable car's way (drivable_cars.ts: one that
+// creates a car or makes it drivable, or names one that does) still leads to the car: it names a car or another script
+// on the way. THUGPRO emptied or cut several (Hawaii's HI_startup / HI_Driveable_Car, New Jersey's NJ_startup /
+// NJ_PostStartupSpawnScript, Vancouver's VC_startup and the leaf blower's and limo's trigger scripts): THUG1's is kept.
+function keepsTheWay(code: Buffer, name: number, cars: CarUnlocks): boolean {
+    const isCar = new Set(cars.cars);
+    for (const [, t, payload] of qb.tokens(code, true)) {
+        if (t !== 0x16) continue;
+        const v = payload.readUInt32LE(0);
+        if (v !== name && (isCar.has(v) || cars.scripts.has(v))) return true;
+    }
+    return false;
 }
 
 // TPN-THUG1-3 on the compiled .qb: THUGPRO's set scripts replace ours, emptied ones are emptied, added ones are added.
@@ -778,8 +819,23 @@ export function convertLevelNodes(
     const nodeArray = q.get("NodeArray");
     if (!Array.isArray(nodeArray)) throw new FormatError(`${base}: no NodeArray`);
     const array = nodes.expandIncludes(nodeArray, new Map(q.globals.map(([k, v]) => [k.value, v])));
+    const levelSources =
+        port === null
+            ? []
+            : [".qb", "_scripts.qb", "_sfx.qb"]
+                  .filter((suffix) => files.has(base + suffix))
+                  .map((suffix) => new scriptPort.Source(need(files, base + suffix), thug1Port.LEVEL, true));
+    // (PC-THUG1-22, round BATCH11: a level with drivable cars keeps them - THUG1's driving scripts callable, the goals
+    // that unlock its cars counted as won, THUGPRO's edits that cut a car's way taken back: drivable_cars.ts, from
+    // THUG1's own data)
+    const unlocks: CarUnlocks | null =
+        port !== null && pc.on("PC-THUG1-22") ? carUnlocks(array, [...levelSources, ...port.shared]) : null;
+    if (unlocks?.cars.length)
+        report.push(
+            `drivable cars (PC-THUG1-22): ${unlocks.cars.map((c) => qb.nameText(c, names)).join(", ")}; goals counted as won: ${[...unlocks.goals].map((g) => qb.nameText(g, names)).join(", ") || "none"}`,
+        );
     // (TP-32 ... TP-36: THUGPRO's node edits, made to THUG1's array - converted from there as THUG1's own)
-    const allEdits = COMPAT.edits.get(code.toLowerCase());
+    const allEdits = keepCarsAtStart(COMPAT.edits.get(code.toLowerCase()), unlocks, report);
     const [edits, netOnly] = allEdits === undefined ? [undefined, []] : notOutsideNetGames(allEdits, array);
     if (edits !== undefined) report.push(...handEdits.applyNodeEdits(array, names, edits, code));
     if (netOnly.length)
@@ -806,11 +862,7 @@ export function convertLevelNodes(
     let starts = new Map<string, string>();
     let kept: qb.QbValue[] = array;
     const wanted = new Set<number>();
-    let levelSources: scriptPort.Source[] = [];
     if (port !== null) {
-        levelSources = [".qb", "_scripts.qb", "_sfx.qb"]
-            .filter((suffix) => files.has(base + suffix))
-            .map((suffix) => new scriptPort.Source(need(files, base + suffix), thug1Port.LEVEL, true));
         for (const s of [...port.shared, ...levelSources]) {
             for (const [value, text] of s.names) if (!names.has(value)) names.set(value, text);
         }
@@ -859,14 +911,7 @@ export function convertLevelNodes(
                 : tpNew.level.entries
                       .filter((e) => e.kind === "script" && e.op === "add")
                       .map((e) => handEdits.checksumOf(e.target));
-        // (PC-THUG1-22, round BATCH11: a level with drivable cars keeps them - THUG1's driving scripts callable, the goals
-        // that unlock its cars counted as won: drivable_cars.ts, from THUG1's own data)
-        const unlocks = pc.on("PC-THUG1-22") ? carUnlocks(array, [...levelSources, ...port.shared]) : null;
         const won = unlocks?.cars.length ? unlocks.goals : undefined;
-        if (unlocks?.cars.length)
-            report.push(
-                `drivable cars (PC-THUG1-22): ${unlocks.cars.map((c) => qb.nameText(c, names)).join(", ")}; goals counted as won: ${[...unlocks.goals].map((g) => qb.nameText(g, names)).join(", ") || "none"}`,
-            );
         const ported = thug1Port.portScripts(
             port,
             levelSources,
@@ -883,7 +928,7 @@ export function convertLevelNodes(
         );
         scripts = ported.scripts;
         if (tpNew !== null) {
-            newScripts = prepareNewScripts(tpNew, port, converted, scripts, kills, names, sectors);
+            newScripts = prepareNewScripts(tpNew, port, converted, scripts, kills, names, sectors, unlocks);
             report.push(...newScripts.report);
         }
         checkRenamed(spawnEdits, scripts, code);
@@ -999,6 +1044,29 @@ export function convertLevelNodes(
             text += g.globalsNs;
             writeQb(text);
         }
+    }
+    // (PC-THUG1-22: the drivable cars the converted level's start scripts create or that are there from the start - one
+    // whose way something cut, such as THUGPRO's goals_script, TP-73, kept for its net games' goals, is reported absent)
+    if (unlocks?.cars.length && port !== null) {
+        const level = new scriptPort.Source(fs.readFileSync(qbPath), "level", true);
+        const startNames = [...starts.values()].map((v) => qb.checksum(String(v)));
+        const made = carsCreatedFrom(unlocks.cars, startNames, [level, ...port.shared]);
+        const placed = new Set(
+            converted.flatMap((n) => {
+                const v = n.get("Name");
+                const atStart = n.entries.some(
+                    ([k, f]) => k === null && f instanceof Name && f.value === CREATED_AT_START,
+                );
+                return v instanceof Name && atStart ? [v.value] : [];
+            }),
+        );
+        const absent = unlocks.cars.filter((c) => !made.has(c) && !placed.has(c));
+        report.push(
+            `  drivable cars there in free skate: ${unlocks.cars.length - absent.length} of ${unlocks.cars.length}` +
+                (absent.length
+                    ? `; absent (its way cut by an edit kept - THUGPRO's goals_script, TP-73, for its net games): ${absent.map((c) => qb.nameText(c, names)).join(", ")}`
+                    : ""),
+        );
     }
     report.push(
         `  nodes: ${converted.length} of ${array.length} kept ${valueText(stats)}; ${triggers.size} kill zones; ` +

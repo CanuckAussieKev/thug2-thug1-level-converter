@@ -31,6 +31,7 @@ const ENDIF = 0x28;
 export interface CarUnlocks {
     cars: number[]; // the drivable cars' node names
     goals: Set<number>; // the goals whose win makes one
+    scripts: Set<number>; // the scripts on a car's way: those that create one or make it drivable, and their callers
 }
 
 // Every script of the sources by name (the first source defining a name wins: the level's before the shared).
@@ -81,19 +82,11 @@ export function wonGoalsIn(cond: readonly Tok[]): number[] {
     return out;
 }
 
-export function carUnlocks(array: readonly QbValue[], sources: readonly Source[]): CarUnlocks {
-    const scripts = scriptsOf(sources);
-    const cars: number[] = [];
-    for (const node of array) {
-        if (!(node instanceof Struct)) continue;
-        const name = node.get("Name");
-        const trigger = node.get("TriggerScript");
-        if (name instanceof Name && trigger instanceof Name && reaches(trigger.value, SETUP, scripts))
-            cars.push(name.value);
-    }
-    const isCar = new Set(cars);
-    const goals = new Set<number>();
-    if (!cars.length) return { cars, goals };
+// The cars a statement creates (its content, line ends left out).
+function creation(
+    scripts: ReadonlyMap<number, Tok[]>,
+    isCar: ReadonlySet<number>,
+): (content: readonly Tok[]) => number[] {
     // (a script that creates the object it's given: `Create name=<name>`)
     const createsParam = (script: number): boolean =>
         statements(scripts.get(script) ?? []).some((st) => {
@@ -124,8 +117,26 @@ export function carUnlocks(array: readonly QbValue[], sources: readonly Source[]
         if (!scripts.has(head)) return [];
         return [...(createsParam(head) ? named : []), ...createdBy(head)];
     };
+    return statementCreates;
+}
+
+export function carUnlocks(array: readonly QbValue[], sources: readonly Source[]): CarUnlocks {
+    const scripts = scriptsOf(sources);
+    const cars: number[] = [];
+    for (const node of array) {
+        if (!(node instanceof Struct)) continue;
+        const name = node.get("Name");
+        const trigger = node.get("TriggerScript");
+        if (name instanceof Name && trigger instanceof Name && reaches(trigger.value, SETUP, scripts))
+            cars.push(name.value);
+    }
+    const isCar = new Set(cars);
+    const goals = new Set<number>();
+    if (!cars.length) return { cars, goals, scripts: new Set() };
+    const statementCreates = creation(scripts, isCar);
     // The ifs enclosing each creating statement: their won goals unlock the car.
-    for (const body of scripts.values()) {
+    const way = new Set<number>(); // (the scripts with a statement creating a car or making one drivable)
+    for (const [script, body] of scripts) {
         const open: number[][] = [];
         for (const st of statements(body)) {
             const content = contentOf(st);
@@ -134,8 +145,58 @@ export function carUnlocks(array: readonly QbValue[], sources: readonly Source[]
             if (head.t === IF) open.push(wonGoalsIn(content.slice(1)));
             else if (head.t === ELSE) open.splice(-1, 1, []);
             else if (head.t === ENDIF) open.pop();
-            else if (statementCreates(content).length) for (const g of open.flat()) goals.add(g);
+            else if (statementCreates(content).length) {
+                way.add(script);
+                if (scripts.has(head.name() ?? 0)) way.add(head.name()!); // (the helper given its name too)
+                for (const g of open.flat()) goals.add(g);
+            } else if (
+                head.name() === SETUP &&
+                argsOf(content.slice(1)).some(([, value]) => value.name() !== null && isCar.has(value.name()!))
+            )
+                way.add(script);
         }
     }
-    return { cars, goals };
+    // (and every script that names one of those - calls or spawns it -, up to the level's start and the trigger scripts)
+    const reachesWay = new Map<number, boolean>();
+    const onWay = (script: number): boolean => {
+        const known = reachesWay.get(script);
+        if (known !== undefined) return known;
+        reachesWay.set(script, false); // (a cycle adds nothing)
+        const found =
+            way.has(script) ||
+            statements(scripts.get(script) ?? []).some((st) =>
+                contentOf(st).some((t) => {
+                    const name = t.name();
+                    return name !== null && name !== script && scripts.has(name) && onWay(name);
+                }),
+            );
+        reachesWay.set(script, found);
+        return found;
+    };
+    return { cars, goals, scripts: new Set([...scripts.keys()].filter(onWay)) };
+}
+
+// The cars the given scripts create, following every script they name (call, spawn, run on an object): the level's start
+// scripts on the converted level - to report a car whose way something cut.
+export function carsCreatedFrom(
+    cars: readonly number[],
+    starts: readonly number[],
+    sources: readonly Source[],
+): Set<number> {
+    const scripts = scriptsOf(sources);
+    const statementCreates = creation(scripts, new Set(cars));
+    const out = new Set<number>();
+    const seen = new Set<number>();
+    const todo = [...starts];
+    while (todo.length) {
+        const script = todo.pop()!;
+        if (seen.has(script) || !scripts.has(script)) continue;
+        seen.add(script);
+        for (const st of statements(scripts.get(script)!)) {
+            const content = contentOf(st);
+            for (const car of statementCreates(content)) out.add(car);
+            for (const t of content) if (t.name() !== null && scripts.has(t.name()!)) todo.push(t.name()!);
+        }
+    }
+    return out;
 }

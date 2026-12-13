@@ -110,9 +110,8 @@ test("PC-THUG1-21 / 22: THUGPRO's VC <-> SJ arrows and the limo's emptied script
     setCompat("thugpro");
     for (const name of ["TRG_SCJ_arrow_01", "TRG_Restart_SJVC", "transition_arrowScript", "trp_death_SJScript"])
         assert.ok(!targets("vc").includes(name), name);
-    assert.ok(!targets("vc").includes("TRG_drive_veh_limoScript"));
-    assert.ok(!targets("vc").includes("VC_startup"));
-    assert.ok(targets("vc").includes("TRG_drive_veh_leafScript")); // (the leaf blower stays THUGPRO's: not counted)
+    // (PC-THUG1-22's take-backs are per level, from THUG1's data: keepsTheWay - drivable_cars.test.ts)
+    assert.ok(targets("vc").includes("TRG_drive_veh_limoScript"));
     assert.ok(!targets("sj").some((t) => /arrow|VCSJ/i.test(t)));
     assert.ok(!targets("vc").some((t) => /transition_arrow/i.test(t)));
     assert.ok(!(COMPAT.edits.get("vc")?.created_at_start?.off ?? []).includes("trp_death_SJ"));
@@ -121,7 +120,6 @@ test("PC-THUG1-21 / 22: THUGPRO's VC <-> SJ arrows and the limo's emptied script
     // (--no-port-changes: THUGPRO's entries as they are, no driving)
     setCompat("thugpro", true, false);
     assert.ok(targets("vc").includes("TRG_SCJ_arrow_01"));
-    assert.ok(targets("vc").includes("TRG_drive_veh_limoScript"));
     assert.ok((COMPAT.edits.get("vc")?.created_at_start?.off ?? []).includes("trp_death_SJ"));
     assert.ok(!COMPAT.portChanges.on("PC-THUG1-22"));
     assert.deepEqual(portChanges.drivingFiles(COMPAT.portChanges), []);

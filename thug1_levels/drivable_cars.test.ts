@@ -76,5 +76,12 @@ test("carUnlocks: a car is a node whose trigger reaches SetupDrivableCar; the go
     const u = carUnlocks(array, [level]);
     assert.deepEqual(u.cars, ["Car", "Lada", "Kart"].map(checksum));
     assert.deepEqual([...u.goals].sort(), ["Race", "Gaps3", "Race6", "KartRace"].map(checksum).sort());
-    assert.deepEqual(carUnlocks([node("Bus", "BusScript")], [level]), { cars: [], goals: new Set() });
+    // (the scripts on the cars' way: THUGPRO's forms of them that cut it are taken back - thug1_levels.ts keepsTheWay)
+    const way = ["CarScript", "Driveable_Car", "LadaScript", "KartScript", "Create_Car", "safecreate", "Create_Lada"];
+    assert.deepEqual([...u.scripts].sort(), [...way, "Create_Kart", "Vehicles", "NotWon"].map(checksum).sort());
+    assert.deepEqual(carUnlocks([node("Bus", "BusScript")], [level]), {
+        cars: [],
+        goals: new Set(),
+        scripts: new Set(),
+    });
 });
