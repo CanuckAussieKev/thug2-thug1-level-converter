@@ -114,6 +114,9 @@ test("applyNodeEdits: moves, flags, values, added rails and links, as copies", (
     const report = applyNodeEdits(array, n, EDITS, "T");
     assert.match(report[0]!, /TP-32 moved 1; TP-33 .*1 present, 1 absent; TP-34 .*0 on, 1 off; TP-35 .* 2 nodes/);
     assert.match(report[0]!, /TP-36 rails: 2 added, 0 reused, 1 relinked/);
+    // (a terrain changes a grind's sound and sparks only: THUGPRO's TerrainType edit is left out, THUG1's kept -
+    // thug2-thugpro-compat edit_effects)
+    assert.equal(report[1], "  THUGPRO's non-physical edits left out (the original kept): 1 terrain");
     assert.notEqual(array[2], before); // (edited nodes are fresh copies)
     const node = (i: number): Struct => array[i] as Struct;
     assert.deepEqual((node(1).get("Pos") as Vector).values, [11, 1, 0]);
@@ -121,7 +124,7 @@ test("applyNodeEdits: moves, flags, values, added rails and links, as copies", (
     assert.equal(node(2).hasFlag("AbsentInNetGames"), false);
     assert.equal(node(2).hasFlag("CreatedAtStart"), false);
     assert.equal(node(3).hasFlag("AbsentInNetGames"), true);
-    assert.equal((node(0).get("TerrainType") as Name).value, checksum("TERRAIN_GRINDMETAL"));
+    assert.equal((node(0).get("TerrainType") as Name).value, checksum("TERRAIN_GRINDCONC"));
     assert.equal(node(0).hasFlag("TrickObject"), true);
     assert.equal((node(3).get("Class") as Name).value, checksum("GameObject"));
     assert.equal(node(3).get("SkeletonName"), undefined);
@@ -161,7 +164,11 @@ test("checkEdits: the converted nodes against the data, misses explained", () =>
         [...checks.get("TP-32")!.differ],
         [["node not in our port (our converter leaves it out)", ["Gone"]]],
     );
-    assert.deepEqual([...checks.get("TP-35")!.differ], [["not kept by our converter: +TrickObject", ["Rail1"]]]);
+    // (the terrain differs from THUGPRO's by the rule - left out above -, the flag by the converter dropping it)
+    assert.deepEqual(
+        [...checks.get("TP-35")!.differ],
+        [["not kept by our converter: TerrainType +TrickObject", ["Rail1"]]],
+    );
     assert.deepEqual(editCounts(EDITS), [
         "TP-32 1 moved",
         "TP-33 2 net presence",
