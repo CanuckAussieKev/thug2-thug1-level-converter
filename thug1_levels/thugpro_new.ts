@@ -353,6 +353,9 @@ export function applyNodes(
     level: NewLevel,
     tp: Side,
     modelOk: (model: string) => boolean,
+    // (round THUG1ALL: a THUG1 node absent in net games - THUGPRO's change to it, unless it takes AbsentInNetGames off,
+    // shows only outside net games, where THUGPRO is no source: left out)
+    netAbsent: (node: Struct) => boolean = () => false,
 ): NodeResult {
     const out: NodeResult = { forced: new Set(), report: [], skipped: [] };
     const tpNames = new Map([...tp.names]);
@@ -411,6 +414,10 @@ export function applyNodes(
                 continue;
             }
             const fields = e.fields ?? [];
+            if (netAbsent(array[at] as Struct) && netAbsent(source)) {
+                out.skipped.push(`${e.id} set ${e.target}: absent in net games - THUG1's own outside them`);
+                continue;
+            }
             if (fieldsCrc(source, fields) !== e.crc32) {
                 out.skipped.push(`${e.id} set ${e.target}: THUGPRO's values differ from the data's (checksum)`);
                 continue;

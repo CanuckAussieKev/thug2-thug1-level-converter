@@ -74,9 +74,16 @@ its BSP trees, textures written back byte-identical, qb files): 333 files.
   LevelObjects (moving and bouncy: cones, trash cans, chairs, with their rigid body settings); peds as THUG1's own
   people (`thug1_peds.ts`: their THUG1 profile's models, on THUG1's THPS5_human / Ped_Female skeletons, with THUG1's
   animations and its Ped_InitAI walking lists - below; `--thug2-peds`: THUG2's THPS6_human people, their THUG1
-  profile when THUG2 has it, else a random one); vehicles and game objects whose model THUG2 has (Data\models - THUG2
-  ships most of THUG1's cars); particle objects whose texture THUG2 has; the dynamic lights (LevelLight nodes, as
-  THUG2's own levels have them). Goal nodes are left out.
+  profile when THUG2 has it, else a random one); vehicles and game objects with THUG2's model where THUG2 has it
+  (Data\models - THUG2 ships most of THUG1's cars), else THUG1's own (`thug1_models.ts`: THUG1's model, textures and
+  collision converted to `models\<its path>` - the goals' pick-ups, the old-school icon cases, Moscow's tanks, the leaf
+  blower...; a car's sectors on its bones, its hierarchy as THUG1 has it); objects on a skeleton THUG2 doesn't load
+  (Hawaii's buses, Vancouver's tour buses: car_6) on THUG1's own, brought as `skeletons\THUG1_<name>.ske.xbx` and loaded
+  by the level; THUG1's animals (`thug1_animals.ts`: dogs, the shark, the gator, the goat, pigeons, San Jose's crowd)
+  as themselves - THUG1's skeleton, model and animation set (`animload_THUG1_<set>`); particle objects whose texture
+  THUG2 has; the dynamic lights (LevelLight nodes, as THUG2's own levels have them). THUGPRO's value changes to nodes
+  absent in net games (TP-35, TPN-THUG1-2 "set") are left out: they show only outside net games, where THUGPRO is no
+  source.
 - THUG1's people (`thug1_peds.ts`): the skins of the profiles' CAS parts (THUG1's
   `<LV>ped.pre`) to `models\THUG1_Peds\...` (thug1.toThug2Skin: THUG2's skinned meshes, `thug2_scene.skinnedMesh`),
   their THUG1 profiles / parts added to THUG2's profile_ped.qb / cas_ped_m.qb / cas_ped_f.qb as `THUG1_<name>`
@@ -88,7 +95,10 @@ its BSP trees, textures written back byte-identical, qb files): 333 files.
   everything they call, from the level's .qb / _scripts.qb / _sfx.qb and THUG1's level designers' shared files - by
   `thug2-level-converter-core/level_port/script_port.ts` (THUG1's long if / else / switch made THUG2's jump forms, `object:command` calls
   checked against the object's components and run only while it is alive). Left out: the goal manager, panels,
-  cutscenes, the skater's state, commands THUG2 doesn't have, animations / sounds THUG2 doesn't load. The classic
+  cutscenes, the skater's state, commands THUG2 doesn't have. Animation commands (Obj_PlayAnim, Obj_CycleAnim,
+  Obj_WaitAnimFinished, Obj_SetAnimCycleMode) are kept where every object running the script has animations of its
+  own - an animal, one of THUG1's own people - and some runner has each animation it names (those are then loaded).
+  The sounds THUG2 hasn't are THUG1's own (`thug1_sounds.ts`: `sounds\<path>.snd`, the same format). The classic
   levels' `DuplicateTrigger` gap sectors get the trigger script of the node they link to.
 - Level structure: THUG1's name, sky, lighting, startup_script and setup_script (from its Levels.qb); no music, no
   goals.
