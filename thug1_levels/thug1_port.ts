@@ -31,6 +31,8 @@ import * as qb from "thug2-level-converter-core/level_port/qb.ts";
 import { checksum, Name, Struct } from "thug2-level-converter-core/level_port/qb.ts";
 import * as scriptPort from "thug2-level-converter-core/level_port/script_port.ts";
 import { decodeLatin1, hex8 } from "thug2-level-converter-core/lib/text.ts";
+import { type Animal, Thug1Animals, Thug1Skeletons } from "./thug1_animals.ts";
+import { modelKey, Thug1Models } from "./thug1_models.ts";
 import { Thug1Peds } from "./thug1_peds.ts";
 
 // THUG1's shared script files a level's scripts may be brought along from (besides the level's own .qb files).
@@ -87,14 +89,12 @@ export const LEFT_OUT_PREFIXES = [
 // Data\sounds); GoalManager_HasWonGoal, THUG2's own command (false for a goal the goal manager hasn't or that isn't
 // won: the drivable cars' `if (GoalManager_HasWonGoal name=NY_Goal_Race) || ...` stay as THUG1 and THUGPRO have them,
 // not `GotParam thps3_port_never` - round TPGOALS; PC-THUG1-22's goals counted as won still say true).
-// (Obj_PlayAnim & co stay out: an animation THUG2 has may still not be loaded in the level - playing one that isn't
-// crashed Hawaii loading; the peds' THUG2 AI plays its own.)
+// (Obj_PlayAnim & co: kept only by the AnimCommands rule below - an animation the level doesn't load crashed Hawaii
+// loading; the rule keeps a command only where its runners' animations are loaded.)
 export const KEPT_IN = ["LoadSound", "GoalManager_HasWonGoal"];
 
 // Skeletons / animations THUG2's peds use (THUG1's THPS5_human ones aren't loaded by THUG2).
 export const HUMAN = ["THPS6_human", "animload_THPS6_human"] as const;
-// THUG1's skeleton names THUG2 calls otherwise (its ped_add_components maps shark itself; dog it doesn't).
-export const SKELETONS: Readonly<Record<string, string>> = { dog: "anl_dog", shark: "anl_shark" };
 
 function nameOf(names: Map<number, string>, text: string): Name {
     const value = checksum(text);
@@ -116,11 +116,29 @@ export const GAP_SCRIPT_DEFAULTS: ReadonlyMap<number, readonly [string, string]>
     [checksum("Gap_CarHop"), ["gapscript", "CarHopGapScript"] as const],
 ]);
 
+// (round THUG1ALL) The ped animation commands of THUG1's scripts (script_port's LEFT_OUT spells them): kept where the
+// objects running the script have the animations they name (AnimCommands).
+export const ANIM_COMMANDS: ReadonlySet<number> = new Set(
+    ["Obj_PlayAnim", "Obj_CycleAnim", "Obj_WaitAnimFinished", "Obj_SetAnimCycleMode"].map(checksum),
+);
+// (a runner that isn't an object with animations of its own: the skater, a script run by no node)
+export const NOT_ANIMATED = 0;
+
+export interface AnimCommands {
+    // script -> the nodes running it (their names), NOT_ANIMATED among them when anything else runs it (scriptRunners)
+    runners: ReadonlyMap<number, ReadonlySet<number>>;
+    // node name -> the animations its object has (NodePass.nodeAnims); a node not in it has none of its own
+    anims: ReadonlyMap<number, ReadonlySet<number>>;
+    // whether a name is an animation of either game (a statement's other names - cycle, its flags - aren't)
+    isAnim: (name: number) => boolean;
+}
+
 export interface Thug1TranslatorOptions extends scriptPort.TranslatorOptions {
     sounds?: Iterable<string>;
     // goals counted as won (PC-THUG1-22): `GoalManager_HasWonGoal name=<goal>` of one is true - the goal manager is
     // left out (no THUG1 goals here), which otherwise makes it false
     wonGoals?: Iterable<string>;
+    animCommands?: AnimCommands | null;
 }
 
 export class Thug1Translator extends scriptPort.Translator {
@@ -143,13 +161,15 @@ export class Thug1Translator extends scriptPort.Translator {
         names: Map<number, string>,
         options: Thug1TranslatorOptions = {},
     ) {
-        const { sounds, wonGoals, ...rest } = options;
+        const { sounds, wonGoals, animCommands, ...rest } = options;
         super(sources, thug2, translatable, nodeNames, allNodeNames, names, rest);
+        this.animCommands = animCommands ?? null;
         this.sounds = new Set(sounds ?? []);
         this.wonGoals = new Set([...(wonGoals ?? [])].map(checksum));
     }
 
     readonly wonGoals: ReadonlySet<number>;
+    readonly animCommands: AnimCommands | null;
     static readonly HAS_WON_GOAL = checksum("GoalManager_HasWonGoal");
 
     override condition(
@@ -176,6 +196,42 @@ export class Thug1Translator extends scriptPort.Translator {
         return super.condition(toks, contexts, discover);
     }
 
+    // (round THUG1ALL) Why a ped animation command (ANIM_COMMANDS) is left out, or null to keep it as it is: kept where
+    // every object running the script (or the `object:` it is on) is a THUG1 object with animations of its own - an
+    // animal, one of THUG1's own people - and every animation it names (a name of either game's animations after an
+    // anim key: anim=Walk, anim=random{...}) is one some runner has (which runner plays it is the script's own choice,
+    // as in THUG1). Its animations are then loaded: an animal's whole set, a person's by name (scriptAnims). An
+    // animation passed in (<anim>) can't be checked: left out.
+    animWhy(toks: readonly scriptPort.Tok[]): string | null {
+        const anim = this.animCommands!;
+        const script = this.translating;
+        const runners =
+            this.onTarget !== null ? new Set([this.onTarget]) : script === null ? undefined : anim.runners.get(script);
+        if (runners === undefined || runners.size === 0) return "run by objects not known";
+        if (runners.has(NOT_ANIMATED)) return "run by something without animations of its own";
+        const sets: ReadonlySet<number>[] = [];
+        for (const r of runners) {
+            const set = anim.anims.get(r);
+            if (set === undefined) return `${this.text(r)} has no animations of its own`;
+            sets.push(set);
+        }
+        for (let k = 1; k < toks.length; k++) {
+            const t = toks[k]!;
+            if (t.t !== 0x16 || toks[k + 1]?.t !== 0x07 || !this.text(t.name()!).toLowerCase().includes("anim"))
+                continue;
+            // (the value: a name, a local, or a random choice of names - up to the next key)
+            for (let j = k + 2; j < toks.length; j++) {
+                const v = toks[j]!;
+                if (v.t === 0x16 && toks[j + 1]?.t === 0x07) break;
+                if (v.t === 0x2d && j === k + 2) return "an animation passed in";
+                if (v.t !== 0x16 || !anim.isAnim(v.name()!)) continue;
+                if (!sets.some((set) => set.has(v.name()!)))
+                    return `${[...runners].map((r) => this.text(r)).join(", ")} hasn't ${this.text(v.name()!)}`;
+            }
+        }
+        return null;
+    }
+
     override thug2ScriptOk(name: number, contexts: Iterable<scriptPort.Context>): boolean {
         const list = [...contexts];
         const text = this.text(name).toLowerCase();
@@ -191,6 +247,12 @@ export class Thug1Translator extends scriptPort.Translator {
     ): scriptPort.Tok[] | null {
         let toks = toksIn;
         const first = toks[0];
+        if (first !== undefined && first.t === 0x16 && ANIM_COMMANDS.has(first.name()!) && this.animCommands !== null) {
+            const why = this.animWhy(toks);
+            if (why === null) return toks;
+            this.note(`${this.text(first.name()!)}: ${why}`);
+            return null;
+        }
         const gap = first !== undefined && first.t === 0x16 ? GAP_SCRIPT_DEFAULTS.get(first.name()!) : undefined;
         if (first !== undefined && gap !== undefined) {
             // (THUG2's GetGap / Gap_CarHop end their gap with GapScript=<GapScript>: called without one, the loader's
@@ -244,7 +306,8 @@ export class Thug1Port {
     readonly particles: Set<string>;
     readonly sounds = new Set<string>();
     readonly skeletons = new Set<number>();
-    readonly models = new Set<string>();
+    readonly models = new Set<string>(); // (THUG2's Data\models, and THUGPRO's own models added by the converter)
+    readonly thug2Models: ReadonlySet<string>; // (THUG2's Data\models alone)
     readonly shared: scriptPort.Source[] = [];
     // THUG1's driving scripts installed as THUG2's (PC-THUG1-22 - thug1_levels.drivingScripts): callable by the scripts
     // of the levels whose drivable cars the change keeps (passed to portScripts as extraProvided)
@@ -253,8 +316,14 @@ export class Thug1Port {
     readonly extraRoots: string[] = [];
     // THUG1's own people (thug1_peds.ts); null: THUG2's people on THUG1's peds' places, as before (--thug2-peds)
     readonly peds: Thug1Peds | null;
+    // THUG1's own models for the objects whose model THUG2 hasn't (thug1_models.ts), the skeletons THUG2 doesn't load
+    // and THUG1's animals (thug1_animals.ts - with THUG1's own people only)
+    readonly thug1Models: Thug1Models;
+    readonly thug1Skeletons: Thug1Skeletons;
+    readonly animals: Thug1Animals | null;
 
-    constructor(thug2: string, qbPre: string, ownPeds = true) {
+    // faceFlags: a collision face's flags for THUG2 (the levels' rule, thug1_levels.faceFlags) - for the models' collision
+    constructor(thug2: string, qbPre: string, ownPeds = true, faceFlags: (flags: number) => number = (f) => f) {
         this.thug2 = new scriptPort.Thug2(thug2);
         this.root = thug2;
         this.assets = new pedsCars.Thug2Assets(thug2);
@@ -270,7 +339,8 @@ export class Thug1Port {
             if (rel.toLowerCase().endsWith(".snd")) this.sounds.add(rel.slice(0, -4).toLowerCase());
         }
         // The skeletons THUG2 loads (scripts\game\skeleton.qb's LoadSkeleton ... <name>): an object with any other
-        // skeleton crashes being made (0x004A3D30 on a null - THUG1 Hawaii's bus, skeleton car_6).
+        // skeleton crashes being made (0x004A3D30 on a null - THUG1 Hawaii's bus, skeleton car_6) unless the level
+        // loads it (round THUG1ALL: THUG1's own, Thug1Skeletons).
         const blob = prx.find(path.join(thug2, "Data", "pre", "qb_scripts.prx"), "scripts\\game\\skeleton.qb");
         const toks = blob ? [...qb.tokens(blob, true)] : [];
         const load = checksum("LoadSkeleton");
@@ -285,6 +355,7 @@ export class Thug1Port {
         for (const rel of walkFiles(path.join(data, "models"))) {
             if (rel.toLowerCase().endsWith(".mdl.xbx")) this.models.add(rel.slice(0, -4).toLowerCase());
         }
+        this.thug2Models = new Set(this.models);
         for (const [name, source] of prx.entries(qbPre, (n) => n.toLowerCase().endsWith(".qb"))) {
             const label = path.win32.basename(name.replaceAll("/", "\\")).toLowerCase();
             try {
@@ -301,6 +372,10 @@ export class Thug1Port {
                   qbScripts: path.join(thug2, "Data", "pre", "qb_scripts.prx"),
               })
             : null;
+        const pre = path.dirname(qbPre);
+        this.thug1Skeletons = new Thug1Skeletons(pre);
+        this.thug1Models = new Thug1Models(pre, faceFlags, (s) => this.thug1Skeletons.bones(s));
+        this.animals = this.peds === null ? null : new Thug1Animals(this.thug1Skeletons, this.peds, this.thug1Models);
     }
 
     modelScriptRefs(model: string): Map<number, string> {
@@ -312,13 +387,16 @@ export class Thug1Port {
         let refs = this.modelRefs.get(k);
         if (refs === undefined) {
             refs = new Map();
+            // (the model's source - modelSource: THUG2's, else THUG1's own - thug1_models.ts, its .qb as THUG1 has it -,
+            // else THUGPRO's)
             let file = path.join(this.root, "Data", "models", `${withoutExtension(k)}.qb`);
+            const own = this.modelSource(model) === "thug1" ? this.thug1Models.qb(model) : null;
             for (const extra of this.extraRoots) {
                 const other = path.join(extra, "models", `${withoutExtension(k)}.qb`);
                 if (!fs.existsSync(file) && fs.existsSync(other)) file = other;
             }
-            if (fs.existsSync(file)) {
-                const toks = [...qb.tokens(fs.readFileSync(file), true)];
+            if (own !== null || (this.modelSource(model) !== "thug1" && fs.existsSync(file))) {
+                const toks = [...qb.tokens(own ?? fs.readFileSync(file), true)];
                 const text = new Map<number, string>();
                 for (const [, t, p] of toks) {
                     if (t === 0x2b) text.set(scriptPort.u32(p), decodeLatin1(p.subarray(4, p.length - 1)));
@@ -343,6 +421,16 @@ export class Thug1Port {
 
     modelExists(model: qb.QbValue | undefined): boolean {
         return typeof model === "string" && this.models.has(model.toLowerCase().replaceAll("/", "\\"));
+    }
+
+    // Where a node's model comes from (round THUG1ALL): THUG2's Data\models where THUG2 has it (THUG2 ships most of
+    // THUG1's cars), else THUG1's own (thug1_models.ts), else THUGPRO's (TPN-THUG1-1, read from its install), else none.
+    modelSource(model: qb.QbValue | undefined): "thug2" | "thug1" | "thugpro" | null {
+        if (typeof model !== "string") return null;
+        const key = modelKey(model);
+        if (this.thug2Models.has(key)) return "thug2";
+        if (this.thug1Models.has(key)) return "thug1";
+        return this.models.has(key) ? "thugpro" : null;
     }
 }
 
@@ -375,6 +463,19 @@ export class NodePass {
     // (and the anim-list globals made for their Ped_InitAI calls: name -> NeverScript; the peds that got THUG2's)
     readonly ownGlobals = new Map<string, string>();
     thug2Peds = 0;
+    // (round THUG1ALL) the skeletons the level loads that THUG2 doesn't (ours: THUG1_<name>), the animals' set scripts
+    // (name -> NeverScript), and the animations each object can play by name (animals: their set's; THUG1's own people:
+    // every animation of their sex THUG1 has - thug1_peds.ts, loaded when a kept statement names it): AnimCommands
+    readonly skeletons = new Set<string>();
+    readonly animalSets = new Map<string, string>();
+    readonly nodeAnims = new Map<number, ReadonlySet<number>>();
+
+    // Whether a name is an animation of one of the level's animals' sets.
+    isAnimalAnim(name: number): boolean {
+        for (const [node, set] of this.nodeAnims) if (this.animalNodes.has(node) && set.has(name)) return true;
+        return false;
+    }
+    readonly animalNodes = new Set<number>();
     readonly modelRefs = new Map<number, string>(); // the gap / trick scripts the kept objects' THUG2 models name
     readonly kept: qb.QbValue[];
     // (THUGPRO's own nodes - TPN-THUG1-2, thugpro_new.ts: THUG2 nodes already, kept whole as they are)
@@ -463,26 +564,34 @@ export class NodePass {
             return s;
         }
         if (cls === "pedestrian") return this.pedestrian(node);
-        if (cls === "vehicle") {
-            const model = node.get("model");
-            if (!this.port.modelExists(model)) return this.leftOut("vehicles (model not in THUG2)");
-            if (!this.skeletonOk(node)) return this.leftOut("vehicles (skeleton THUG2 doesn't load)");
-            this.addRefs(model as string);
-            return this.whole(node, "vehicles");
-        }
-        if (cls === "gameobject") {
+        if (cls === "vehicle" || cls === "gameobject") {
+            // (round THUG1ALL: the model from modelSource - THUG2's, else THUG1's own converted, else THUGPRO's; the
+            // skeleton THUG2's, else THUG1's own brought - ownSkeleton)
+            const what = cls === "vehicle" ? "vehicles" : "game objects";
             const model = node.get("model");
             const named = typeof model === "string" && model.toLowerCase() !== "none";
-            if (!this.skeletonOk(node)) return this.leftOut("game objects (skeleton THUG2 doesn't load)");
-            if (named && !this.port.modelExists(model)) {
-                // (a game object whose model THUG2 hasn't - THUG1's goal pick-ups and props - stays as a node without
-                // a model, model="none", with its trigger script: how THUGPRO's ports have them. PC-THUG1-8)
-                const s = this.whole(node, "game objects (model not in THUG2: model none)");
+            const source = named ? this.port.modelSource(model) : null;
+            const skeleton = node.get("SkeletonName");
+            if (
+                named &&
+                source === "thug1" &&
+                this.port.thug1Models.bring(model, skeleton instanceof Name ? skeleton.value : null) === null
+            )
+                return this.leftOut(`${what} (THUG1's model doesn't convert)`);
+            if (named && source === null) {
+                if (cls === "vehicle") return this.leftOut("vehicles (model in neither game)");
+                // (a game object whose model neither game has stays as a node without a model, model="none", with its
+                // trigger script: how THUGPRO's ports have them. PC-THUG1-8)
+                const s = this.whole(node, "game objects (model in neither game: model none)");
                 s.set("model", "none");
                 return s;
             }
+            const ours = this.skeletonFor(node);
+            if (ours === null) return this.leftOut(`${what} (skeleton in neither game)`);
+            const s = this.whole(node, source === "thug1" ? `${what} (THUG1's own model)` : what);
+            if (ours !== undefined) s.set("SkeletonName", nameOf(this.names, ours));
             if (named) this.addRefs(model);
-            return this.whole(node, "game objects");
+            return s;
         }
         if (cls === "particleobject") {
             const text = textOf(node.get("Texture"), n).toLowerCase();
@@ -493,26 +602,35 @@ export class NodePass {
         return this.leftOut(cls || "?");
     }
 
-    skeletonOk(node: Struct): boolean {
+    // The node's skeleton (round THUG1ALL, D-48): undefined - none, or THUG2's (its skeleton.qb loads it); else THUG1's
+    // own file, brought and loaded by the level (thug1_animals.ts Thug1Skeletons): our name for it, which the node
+    // names then; null when neither game has it.
+    skeletonFor(node: Struct): string | null | undefined {
         const value = node.get("SkeletonName");
-        return value === undefined || (value instanceof Name && this.port.skeletons.has(value.value));
+        if (value === undefined || (value instanceof Name && this.port.skeletons.has(value.value))) return undefined;
+        if (!(value instanceof Name)) return null;
+        const ours = this.port.thug1Skeletons.bring(value.value);
+        if (ours === null) return null;
+        this.skeletons.add(ours);
+        this.count("objects on a skeleton THUG2 doesn't load: THUG1's own");
+        return ours;
     }
 
-    pedestrian(nodeIn: Struct): Struct {
+    pedestrian(node: Struct): Struct {
         const n = this.names;
-        let node = nodeIn;
-        let skeleton = textOf(node.get("SkeletonName"), n).toLowerCase();
-        const animal = SKELETONS[skeleton];
-        if (animal !== undefined) {
-            // (THUG1's names for THUG2's animal skeletons)
-            node = new Struct([...node.entries]);
-            node.set("SkeletonName", nameOf(n, animal));
-            skeleton = animal.toLowerCase();
+        const skeleton = textOf(node.get("SkeletonName"), n).toLowerCase();
+        const animals = this.port.animals;
+        if (animals?.isAnimal(node)) {
+            // (round THUG1ALL, D-49: THUG1's animals - its peds on skeletons other than its people's - as themselves:
+            // THUG1's skeleton, model and animation set, thug1_animals.ts)
+            const animal = animals.animal(node);
+            if (animal === null) return this.leftOut("animal peds (not converted: thug1_animals.ts failures)");
+            return this.animal(node, animal);
         }
         if (!["thps5_human", "thps6_human", "ped_female", ""].includes(skeleton)) {
-            // (animals: THUG2's ped AI plays human animations - one the skeleton's set hasn't crashes the game,
-            // 0x00482BA0 on a null; THUG1 Hawaii's dog / shark)
-            return this.leftOut("animal peds");
+            // (a ped on a skeleton THUG1 doesn't load: THUG2's ped AI would play human animations on it - one the
+            // skeleton's set hasn't crashes the game, 0x00482BA0 on a null)
+            return this.leftOut("peds on a skeleton THUG1 doesn't load");
         }
         const own = this.ownPed(node, skeleton);
         if (own !== null) return own;
@@ -553,6 +671,24 @@ export class NodePass {
         return s;
     }
 
+    // A THUG1 animal (thug1_animals.ts): the node as THUG1 has it, on our names for its skeleton, set and model.
+    animal(node: Struct, animal: Animal): Struct {
+        const n = this.names;
+        const s = this.whole(node, "animals as THUG1's own (skeleton, model, animations)");
+        s.set("SkeletonName", nameOf(n, animal.skeleton));
+        s.set("AnimName", nameOf(n, animal.anims));
+        s.set("model", animal.model);
+        this.skeletons.add(animal.skeleton);
+        const set = this.port.animals!.script(animal);
+        this.animalSets.set(animal.anims, set);
+        const name = node.get("Name");
+        if (name instanceof Name) {
+            this.nodeAnims.set(name.value, this.port.animals!.anims(animal));
+            this.animalNodes.add(name.value);
+        }
+        return s;
+    }
+
     // A ped as THUG1's own person (thug1_peds.ts): its profile's models, THUG1's skeleton and animations - or null when
     // THUG1 hasn't the profile or a model can't be brought (the ped gets THUG2's then).
     ownPed(node: Struct, skeleton: string): Struct | null {
@@ -574,6 +710,10 @@ export class NodePass {
             () => own.rig,
         );
         this.ownSexes.add(own.rig === pedRigs.THUG1_FEMALE);
+        // (the animations he can play: every one THUG1 has for his sex - AnimCommands; loaded when a kept statement
+        // names it, scriptAnims)
+        if (nodeName instanceof Name)
+            this.nodeAnims.set(nodeName.value, new Set(peds.catalogueOf(own.rig === pedRigs.THUG1_FEMALE).keys()));
         if (own.skater) this.ownSkaters.add(own.rig === pedRigs.THUG1_FEMALE);
         const extra = s.get("Extra_Anims");
         s.remove("Extra_Anims");
@@ -633,6 +773,50 @@ export function resolveDuplicateTriggers(
         if (!found) node.remove("TriggerScript");
     }
     return count;
+}
+
+// (round THUG1ALL) Who runs each script: the nodes whose trigger script reaches it through the calls of the scripts
+// (any script a script names - called, spawned, passed on), NOT_ANIMATED for a script the skater's nodes (runsBy),
+// the level structure's scripts or a kill reach. script -> node names.
+export function scriptRunners(
+    sources: readonly scriptPort.Source[],
+    converted: readonly Struct[],
+    names: ReadonlyMap<number, string>,
+    kills: ReadonlyMap<number, string>,
+    struct: Struct | undefined,
+): Map<number, Set<number>> {
+    const bodies = new Map<number, scriptPort.Tok[]>();
+    for (const s of sources) for (const [k, v] of s.scripts) bodies.set(k, v);
+    const calls = new Map<number, Set<number>>();
+    for (const [k, body] of bodies) {
+        const out = new Set<number>();
+        for (const t of body) if (t.t === 0x16 && t.name() !== k && bodies.has(t.name()!)) out.add(t.name()!);
+        calls.set(k, out);
+    }
+    const runners = new Map<number, Set<number>>();
+    const reach = (root: number, runner: number): void => {
+        const todo = [root];
+        while (todo.length) {
+            const s = todo.pop()!;
+            const set = runners.get(s) ?? new Set<number>();
+            runners.set(s, set);
+            if (set.has(runner)) continue;
+            set.add(runner);
+            for (const c of calls.get(s) ?? []) todo.push(c);
+        }
+    };
+    for (const node of converted) {
+        const script = node.get("TriggerScript");
+        const name = node.get("Name");
+        if (!(script instanceof Name) || kills.has(script.value)) continue;
+        const animated = objectContext(node, names) !== null && name instanceof Name;
+        reach(script.value, animated ? (name as Name).value : NOT_ANIMATED);
+    }
+    for (const key of ["startup_script", "setup_script", "goals_script"]) {
+        const value = struct?.get(key);
+        if (value instanceof Name) reach(value.value, NOT_ANIMATED);
+    }
+    return runners;
 }
 
 export function runsBy(node: Struct, names: ReadonlyMap<number, string>): scriptPort.Context {
@@ -707,31 +891,34 @@ export function portScripts(
                       .filter((x) => nodes.classOf(x, names) === "levelgeometry" && !sectors.has(nameValue(x)))
                       .map(nameValue),
               );
-    const tr = new Thug1Translator(
-        [...port.shared, ...levelSources],
-        port.thug2,
-        (label) => allowed.has(label),
-        nodeNames,
-        allNames,
-        names,
-        {
-            provided,
-            undrawn,
-            collisionOnly,
-            objects,
-            leftOut: LEFT_OUT,
-            leftOutPrefixes: LEFT_OUT_PREFIXES,
-            animCheck: true,
-            keptIn: KEPT_IN,
-            ownKills: [...kills.keys()].filter((k) => !triggered.has(k)),
-            strictConditions: true,
-            // (THUG1's ProximNodes are kept as THUG2's: their scripts' `if inside` is THUG2's Inside command)
-            proximInside: true,
-            sounds: port.sounds,
-            wonGoals,
-            rewrites: made === null ? null : ownPedRewrites(made),
-        },
-    );
+    // (round THUG1ALL: who runs each script, for its ped animation commands - AnimCommands)
+    const sources = [...port.shared, ...levelSources];
+    const animCommands: AnimCommands | null =
+        made === null
+            ? null
+            : {
+                  runners: scriptRunners(sources, converted, names, kills, struct),
+                  anims: made.nodeAnims,
+                  isAnim: (a) => port.thug2.anims.has(a) || (port.peds?.isAnim(a) ?? false) || made.isAnimalAnim(a),
+              };
+    const tr = new Thug1Translator(sources, port.thug2, (label) => allowed.has(label), nodeNames, allNames, names, {
+        provided,
+        undrawn,
+        collisionOnly,
+        objects,
+        leftOut: LEFT_OUT,
+        leftOutPrefixes: LEFT_OUT_PREFIXES,
+        animCheck: true,
+        keptIn: KEPT_IN,
+        ownKills: [...kills.keys()].filter((k) => !triggered.has(k)),
+        strictConditions: true,
+        // (THUG1's ProximNodes are kept as THUG2's: their scripts' `if inside` is THUG2's Inside command)
+        proximInside: true,
+        sounds: port.sounds,
+        wonGoals,
+        animCommands,
+        rewrites: made === null ? null : ownPedRewrites(made),
+    });
     const roots: [number, scriptPort.Context][] = [];
     for (const node of converted) {
         const script = node.get("TriggerScript");
@@ -783,6 +970,9 @@ export function portScripts(
             .join(", ")}`;
     return { scripts: out, globalsText: tr.globalsNs(), starts: keptStarts, report, translator: tr };
 }
+
+// The level's script loading THUG1's skeletons its objects are on (levelScriptsNs).
+export const SKELETON_LOADS = "THUG1_load_skeletons";
 
 const byCodePoint = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -859,7 +1049,18 @@ export function levelScriptsNs(
             own.push(name);
         }
     }
+    // (round THUG1ALL: THUG1's animals' sets - thug1_animals.ts)
+    for (const [name, text] of [...made.animalSets].sort((a, b) => byCodePoint(a[0], b[0]))) {
+        parts.push(text);
+        own.push(name);
+    }
     const anims = [...new Set([...made.extraAnims, ...thug1Anims, ...own])].sort(byCodePoint);
+    // (round THUG1ALL: the skeletons THUG2 doesn't load that the level's objects are on - THUG1's own, Thug1Skeletons -
+    // loaded first)
+    if (made.skeletons.size) {
+        parts.push(`script ${SKELETON_LOADS} {\n${Thug1Skeletons.loads(made.skeletons).join("\n")}\n}\n`);
+        anims.unshift(SKELETON_LOADS);
+    }
     if (anims.length) parts.push(`script load_level_anims {\n${anims.map((a) => `    ${a} \n`).join("")}}\n`);
     return parts.join("");
 }

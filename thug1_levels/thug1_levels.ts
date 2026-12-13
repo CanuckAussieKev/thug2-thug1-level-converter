@@ -22,6 +22,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { FormatError } from "thug2-level-converter-core/level_port/binio.ts";
 import * as common from "thug2-level-converter-core/level_port/common.ts";
+import * as dropAudit from "thug2-level-converter-core/level_port/drop_audit.ts";
 import * as geometry from "thug2-level-converter-core/level_port/geometry.ts";
 import * as nodes from "thug2-level-converter-core/level_port/nodes.ts";
 import * as portedLevels from "thug2-level-converter-core/level_port/ported_levels.ts";
@@ -48,6 +49,7 @@ import { applyTextEdits, DRIVING_EDITS } from "./driving.ts";
 import * as portChanges from "./port_changes.ts";
 import * as thug1 from "./thug1.ts";
 import * as thug1Port from "./thug1_port.ts";
+import { Thug1Sounds } from "./thug1_sounds.ts";
 import { type Side, type SpawnEdits, thugproSide } from "./thugpro_edits.ts";
 import * as thugproNew from "./thugpro_new.ts";
 
@@ -372,6 +374,38 @@ export function ownName(struct: Struct | undefined): string | null {
 }
 
 // The level's THUG2 name (its folder and files, Load_<name> / Level_<name>, <name>_NodeArray).
+// Whether a THUG1 node has AbsentInNetGames: a change to it shows only outside net games.
+export function absentInNetGames(node: Struct): boolean {
+    return node.entries.some(([k, v]) => k === null && v instanceof Name && v.value === ABSENT_IN_NET_GAMES);
+}
+const ABSENT_IN_NET_GAMES = qb.checksum("AbsentInNetGames");
+
+// (round THUG1ALL) THUGPRO's value changes (TP-35) without those to nodes absent in net games that it leaves absent:
+// THUGPRO is a source only for net games (the user, 2026-12-13), and such a change shows only outside them - the node
+// stays THUG1's own there (New Jersey's two dogs, which THUGPRO made model-less game objects). Returns the edits and the
+// nodes left as THUG1 has them.
+export function notOutsideNetGames(
+    edits: handEdits.LevelEdits,
+    array: readonly qb.QbValue[],
+): [handEdits.LevelEdits, string[]] {
+    const values = edits.node_values;
+    if (values === undefined) return [edits, []];
+    const absent = new Set<number>();
+    for (const n of array) {
+        const name = n instanceof Struct ? n.get("Name") : undefined;
+        if (n instanceof Struct && name instanceof Name && absentInNetGames(n)) absent.add(name.value);
+    }
+    const present = new Set((edits.net_presence?.present ?? []).map(handEdits.checksumOf));
+    const kept: Record<string, Record<string, handEdits.Json>> = {};
+    const left: string[] = [];
+    for (const [node, change] of Object.entries(values)) {
+        const key = handEdits.checksumOf(node);
+        if (absent.has(key) && !present.has(key) && !("-AbsentInNetGames" in change)) left.push(node);
+        else kept[node] = change;
+    }
+    return [{ ...edits, node_values: kept }, left];
+}
+
 export function levelName(
     code: string,
     struct: Struct | undefined,
@@ -744,12 +778,15 @@ export function convertLevelNodes(
     if (!Array.isArray(nodeArray)) throw new FormatError(`${base}: no NodeArray`);
     const array = nodes.expandIncludes(nodeArray, new Map(q.globals.map(([k, v]) => [k.value, v])));
     // (TP-32 ... TP-36: THUGPRO's node edits, made to THUG1's array - converted from there as THUG1's own)
-    const edits = COMPAT.edits.get(code.toLowerCase());
+    const allEdits = COMPAT.edits.get(code.toLowerCase());
+    const [edits, netOnly] = allEdits === undefined ? [undefined, []] : notOutsideNetGames(allEdits, array);
     if (edits !== undefined) report.push(...handEdits.applyNodeEdits(array, names, edits, code));
+    if (netOnly.length)
+        report.push(`TP-35 left out, the nodes are absent in net games: ${netOnly.length} (${netOnly.join(", ")})`);
     // (TPN-THUG1-2: THUGPRO's own nodes - thugpro_new.ts; kept whole by the node pass)
     let forced = new Set<Struct>();
     if (tpNew !== null) {
-        const r = thugproNew.applyNodes(array, names, tpNew.level, tpNew.side, tpNew.modelOk);
+        const r = thugproNew.applyNodes(array, names, tpNew.level, tpNew.side, tpNew.modelOk, absentInNetGames);
         forced = r.forced;
         report.push(...r.report.map((l) => `  ${l}`));
         for (const s of r.skipped) report.push(`  THUGPRO new, left out: ${s}`);
@@ -1050,7 +1087,9 @@ export function cmdConvert(args: Args): void {
     const thug2Loads = thug2LoadScripts(args.thug2);
     // (--static: only the geometry's nodes, restarts, rails and kill zones, as before the scripts were brought)
     // (THUG1's own people - thug1_peds.ts - unless --thug2-peds)
-    const port = args.static ? null : new thug1Port.Thug1Port(args.thug2, prePath(args, "qb.pre")!, !args.thug2Peds);
+    const port = args.static
+        ? null
+        : new thug1Port.Thug1Port(args.thug2, prePath(args, "qb.pre")!, !args.thug2Peds, faceFlags);
     const wanted = args.levels.length ? args.levels : LEVELS.filter((info) => info[5]).map((info) => info[0]);
     staging.prepareStaging(out, !args.levels.length);
     fs.mkdirSync(out, { recursive: true });
@@ -1083,6 +1122,15 @@ export function cmdConvert(args: Args): void {
                 const bad = new Set<string>();
                 for (const e of level.entries) {
                     if (e.kind !== "asset") continue;
+                    // (round THUG1ALL: a model THUG1 has is THUG1's own - thug1_models.ts -, not THUGPRO's copy)
+                    const model = e.target
+                        .replace(/^models[\\/]/i, "")
+                        .replace(/\.(tex|col|mdl|skin|cas)\.xbx$|\.qb$/i, "")
+                        .toLowerCase();
+                    if (["mdl", "skin"].some((x) => port.thug1Models.has(`${model}.${x}`))) {
+                        print(`${requested} ${e.id} ${e.target}: THUG1's own model instead of THUGPRO's`);
+                        continue;
+                    }
                     const data = install.read(level, e);
                     const why =
                         typeof data === "string" ? data : thugproNew.crc(data) !== e.crc32 ? "checksum differs" : null;
@@ -1108,6 +1156,10 @@ export function cmdConvert(args: Args): void {
         const file = path.join(args.thug2, "Data", "models", `${k}.xbx`);
         return fs.existsSync(file);
     };
+    const sounds =
+        port === null
+            ? null
+            : new Thug1Sounds(path.dirname(path.dirname(prePath(args, "qb.pre")!)), path.join(args.thug2, "Data"));
     const manifest: { levels: Record<string, unknown>[] } = { levels: [] };
     let report: string[] = [];
     for (const requested of wanted) {
@@ -1117,6 +1169,7 @@ export function cmdConvert(args: Args): void {
         }
         const [code, sign, location, icon, levelNum] = info;
         print("converting", code);
+        dropAudit.setDropScope(`thug1/${code.toLowerCase()}`);
         const files = levelFiles(args, code);
         const struct = structs.get(code.toLowerCase());
         const name = levelName(code, struct, thug2Loads, args.legacyNames);
@@ -1173,6 +1226,11 @@ export function cmdConvert(args: Args): void {
         // (Venice's zones, San Jose's boxes, the Fire Station's interior) rewritten to keep it shown, the mood they set
         // kept - core proxim_hide.ts; before the z-fighting pass, which reads what the scripts show and hide)
         nodeReport.push(`  ${proximHide.noHideFolder(levelDir, name)}`);
+        if (sounds !== null) {
+            // (round THUG1ALL: the sounds the level loads that THUG2 hasn't - THUG1's own, thug1_sounds.ts)
+            const [missing, found] = sounds.bring(name, fs.readFileSync(path.join(levelDir, `${name}.qb`)));
+            if (missing) nodeReport.push(`  sounds THUG2 hasn't: ${missing}, THUG1's own brought: ${found}`);
+        }
         // (z-fighting: the scene's coplanar overlaps resolved, once its qb says what is drawn - zfight_resolve.ts)
         common.resolveZFight(levelDir, name, nodeReport);
         report = report.concat(nodeReport);
@@ -1211,6 +1269,16 @@ export function cmdConvert(args: Args): void {
         report.push(port.peds.write(out));
         for (const [what, why] of [...port.peds.failures].sort())
             report.push(`  THUG1 ped not converted: ${what}: ${why}`);
+    }
+    if (port !== null) {
+        // (round THUG1ALL: THUG1's own models for the objects THUG2 has none for, its skeletons THUG2 doesn't load, its
+        // animals - thug1_models.ts, thug1_animals.ts)
+        report.push(port.thug1Models.write(out));
+        if (sounds !== null) report.push(sounds.write(out));
+        const bytes = port.thug1Skeletons.write(out);
+        report.push(`THUG1's own skeletons (THUG2 doesn't load them): ${port.thug1Skeletons.count()} (${bytes} bytes)`);
+        for (const [what, why] of [...(port.animals?.failures ?? [])].sort())
+            report.push(`  THUG1 animal not converted: ${what}: ${why}`);
     }
     print(report.join("\n"));
     print(`wrote ${out} (${manifest.levels.length} levels)`);

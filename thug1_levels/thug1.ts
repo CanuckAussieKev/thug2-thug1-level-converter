@@ -17,7 +17,12 @@
 //   normals 3f (THUG2's packed) - toThug2Skin.
 
 import { FormatError, Reader } from "thug2-level-converter-core/level_port/binio.ts";
-import { pixelShader, type SourceSector } from "thug2-level-converter-core/level_port/geometry.ts";
+import {
+    convertScene,
+    MESH_THUG2,
+    pixelShader,
+    type SourceSector,
+} from "thug2-level-converter-core/level_port/geometry.ts";
 import * as thug2Col from "thug2-level-converter-core/level_port/thug2_col.ts";
 import * as thug2Scene from "thug2-level-converter-core/level_port/thug2_scene.ts";
 import { maxOf } from "thug2-level-converter-core/lib/numbers.ts";
@@ -49,6 +54,9 @@ export interface Scene {
     materials: thug2Scene.Material[];
     sectors: Sector[];
     hierarchyCount: number;
+    // (the hierarchy objects, raw: a model's - THUG1's cars have one per bone of their car skeleton, in THUG2's form
+    // byte for byte: THUG2's own copy of THUG1's veh_limo ends with the same 6 objects. Empty in levels and skins)
+    tail: Buffer;
 }
 
 function times<T>(count: number, make: () => T): T[] {
@@ -105,9 +113,10 @@ export function readScene(data: Uint8Array, name = "scene"): Scene {
     const materials = times(r.u32(), () => thug2Scene.readMaterial(r));
     const sectors = times(r.i32(), () => readSector(r));
     const hierarchyCount = r.i32();
-    if (hierarchyCount !== 0) throw new FormatError(`${name}: ${hierarchyCount} hierarchy objects`);
-    r.expectEnd();
-    return { versions, materials, sectors, hierarchyCount };
+    const tail = Buffer.from(r.bytes(data.length - r.offset));
+    if (hierarchyCount === 0 && tail.length) throw new FormatError(`${name}: ${tail.length} bytes after the sectors`);
+    if (hierarchyCount < 0) throw new FormatError(`${name}: ${hierarchyCount} hierarchy objects`);
+    return { versions, materials, sectors, hierarchyCount, tail };
 }
 
 export function readCol(data: Uint8Array, name = "col"): thug2Col.ColFile {
@@ -166,6 +175,34 @@ export function toThug2Col(
     const out: thug2Col.ColFile = { objects };
     if (col.pad !== undefined) out.pad = col.pad;
     return out;
+}
+
+// --- models to THUG2 ------------------------------------------------------------------------------------------------
+
+// A THUG1 model (models\...\<name>.mdl.xbx: a game object's, a vehicle's) in THUG2's form: its sectors as a level's
+// (geometry.convertScene: each mesh its own vertex buffer), each keeping its bone - a car's body and wheels are sectors
+// on the bones of its car skeleton (THUG2's own copy of THUG1's veh_limo has the same sectors, bones 0 ... 5, and flags) -
+// and the hierarchy objects as they are. A skinned sector (weights) isn't a model's: it throws.
+export function toThug2Model(scene: Scene, name: string): thug2Scene.Scene {
+    const warnings: string[] = [];
+    const bones = new Map<number, number>();
+    const unboned = scene.sectors.map((s) => {
+        if (s.flags & thug2Scene.SEC_WEIGHTS) throw new FormatError(`${name}: sector ${hex8(s.checksum)} is skinned`);
+        bones.set(s.checksum, s.bone);
+        return { ...s, bone: -1 };
+    });
+    const out = convertScene({ sectors: unboned }, warnings, scene.materials);
+    if (warnings.length) throw new FormatError(`${name}: ${warnings.join("; ")}`);
+    // (the level meshes' marker bit convertScene sets - MESH_THUG2 - only where THUG1's model has it: THUG2's models
+    // haven't it, its copy of veh_limo's meshes are 0x400 as THUG1's)
+    const marked = new Set(
+        scene.sectors.filter((s) => s.meshes.some((m) => m.flags & MESH_THUG2)).map((s) => s.checksum),
+    );
+    for (const s of out.sectors) {
+        s.bone = bones.get(s.checksum) ?? -1;
+        if (!marked.has(s.checksum)) for (const m of s.meshes) m.flags = (m.flags & ~MESH_THUG2) >>> 0;
+    }
+    return { ...out, hierarchyCount: scene.hierarchyCount, tail: scene.tail };
 }
 
 // --- skins to THUG2 -------------------------------------------------------------------------------------------------

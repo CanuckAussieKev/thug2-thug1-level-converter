@@ -232,6 +232,12 @@ export class Thug1Peds {
     private readonly male: Map<number, string>;
     private readonly female: Map<number, string>;
 
+    // THUG1's animations of its men's / women's sets (catalogue): desc -> file. (round THUG1ALL: what a person can
+    // play - thug1_port.ts AnimCommands)
+    catalogueOf(female: boolean): ReadonlyMap<number, string> {
+        return female ? this.female : this.male;
+    }
+
     // Whether a name is an animation THUG2 or THUG1's people have.
     isAnim(name: number): boolean {
         return this.options.thug2Anims.has(name) || this.male.has(name) || this.female.has(name);
@@ -439,11 +445,11 @@ export class Thug1Peds {
     }
 
     // (THUG1's animload scripts list animations its PC archives haven't - anims\Ped_Bitches\...)
-    private hasAnim(file: string): boolean {
+    hasAnim(file: string): boolean {
         return this.files.has(`${file.toLowerCase().replaceAll("/", "\\")}.xbx`);
     }
 
-    private ourFile(file: string): string {
+    ourFile(file: string): string {
         // "anims\\Ped_M\\x.ska" -> "anims\\THUG1\\Ped_M\\x.ska"
         const rel = file.replaceAll("/", "\\").replace(/^anims\\/i, "");
         const ours = `anims\\${ANIMS}\\${rel}`;
