@@ -135,9 +135,9 @@ export interface AnimCommands {
 
 export interface Thug1TranslatorOptions extends scriptPort.TranslatorOptions {
     sounds?: Iterable<string>;
-    // goals counted as won (PC-THUG1-22): `GoalManager_HasWonGoal name=<goal>` of one is true - the goal manager is
-    // left out (no THUG1 goals here), which otherwise makes it false
-    wonGoals?: Iterable<string>;
+    // goals counted as won (PC-THUG1-22 - drivable_cars.ts, by checksum): `GoalManager_HasWonGoal name=<goal>` of one is
+    // true - the goal manager is left out (no THUG1 goals here), which otherwise makes it false
+    wonGoals?: Iterable<number>;
     animCommands?: AnimCommands | null;
 }
 
@@ -165,7 +165,7 @@ export class Thug1Translator extends scriptPort.Translator {
         super(sources, thug2, translatable, nodeNames, allNodeNames, names, rest);
         this.animCommands = animCommands ?? null;
         this.sounds = new Set(sounds ?? []);
-        this.wonGoals = new Set([...(wonGoals ?? [])].map(checksum));
+        this.wonGoals = new Set(wonGoals ?? []);
     }
 
     readonly wonGoals: ReadonlySet<number>;
@@ -177,21 +177,35 @@ export class Thug1Translator extends scriptPort.Translator {
         contexts: ReadonlySet<scriptPort.Context>,
         discover: boolean,
     ): scriptPort.Tok[] {
-        // (PC-THUG1-22: `GoalManager_HasWonGoal name=<a goal counted as won>` -> `NOT GotParam <never>`, always true)
+        // (PC-THUG1-22: `GoalManager_HasWonGoal name=<a goal counted as won>` -> `NOT GotParam <never>`, always true - the
+        // whole condition, or each such test inside an expression: New Jersey's `(... Race6) or (<currentchapter> > 0)`)
         const content = toks.filter((t) => !scriptPort.EOL.includes(t.t));
-        const [command, key, equals, goal] = content;
-        if (
-            content.length === 4 &&
-            command!.t === 0x16 &&
-            command!.name() === Thug1Translator.HAS_WON_GOAL &&
-            key!.t === 0x16 &&
-            key!.name() === checksum("name") &&
-            equals!.t === 0x07 &&
-            goal!.t === 0x16 &&
-            this.wonGoals.has(goal!.name()!)
-        ) {
+        const wonAt = (k: number): boolean => {
+            const [command, key, equals, goal] = content.slice(k, k + 4);
+            return (
+                command?.t === 0x16 &&
+                command.name() === Thug1Translator.HAS_WON_GOAL &&
+                key?.t === 0x16 &&
+                key.name() === checksum("name") &&
+                equals?.t === 0x07 &&
+                goal?.t === 0x16 &&
+                this.wonGoals.has(goal.name()!)
+            );
+        };
+        if (content.length === 4 && wonAt(0)) {
             this.note("goal counted as won (PC-THUG1-22)");
-            return [new scriptPort.Tok(0x39, Buffer.alloc(0), command!.i), ...this.never(command!.i)];
+            return [new scriptPort.Tok(0x39, Buffer.alloc(0), content[0]!.i), ...this.never(content[0]!.i)];
+        }
+        if (content.length > 4 && content.some((_, k) => wonAt(k))) {
+            const out: scriptPort.Tok[] = [];
+            for (let k = 0; k < content.length; k++) {
+                if (wonAt(k)) {
+                    this.note("goal counted as won (PC-THUG1-22)");
+                    out.push(new scriptPort.Tok(0x39, Buffer.alloc(0), content[k]!.i), ...this.never(content[k]!.i));
+                    k += 3;
+                } else out.push(content[k]!);
+            }
+            return super.condition(out, contexts, discover);
         }
         return super.condition(toks, contexts, discover);
     }
@@ -845,7 +859,7 @@ export function portScripts(
     struct: Struct | undefined,
     sectors: ReadonlySet<number> | null = null,
     extraProvided: Iterable<number> = [], // (scripts the level gets otherwise: THUGPRO's, TPN-THUG1-3 - thugpro_new.ts)
-    wonGoals: Iterable<string> = [], // (goals counted as won: PC-THUG1-22)
+    wonGoals: Iterable<number> = [], // (goals counted as won: PC-THUG1-22 - drivable_cars.ts)
     made: NodePass | null = null, // (THUG1's own people: their Ped_InitAI anim lists - ownPedRewrites)
     // (geometry nodes with collision and no scene sector: their Create / Kill are kept - THUG2's LevelGeometry Create /
     // Kill reach the geometry only through calls that skip a null sector, the finding behind THPS3's PC-THPS3-17. THUG1's

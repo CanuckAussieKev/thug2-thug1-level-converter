@@ -104,8 +104,11 @@ its BSP trees, textures written back byte-identical, qb files): 333 files.
   goals.
 - Drivable cars (PC-THUG1-22): THUG1's driving scripts (`scripts\game\player_controlled_vehicle.qb`,
   `scripts\game\misc\car_scripts.qb` - THUG2 ships both empty) go to `<out>\scripts\` in their THUG2 form (`driving.ts`)
-  and make_menu_level installs them in the overlay; VC's limo is parked by the SJ restart and drivable ("Press ... to drive"), its goal counted as won.
-  The other levels' drivable cars stay parked or absent (THUG1).
+  and make_menu_level installs them in the overlay. Every drivable car is there and drivable in free skate, as a
+  completed THUG1 save has them (`drivable_cars.ts`: a node whose TriggerScript reaches SetupDrivableCar; the
+  GoalManager_HasWonGoal goals of the ifs around its Create count as won): NJ's rally car, NY's Impala, FL's police car,
+  SD's gardener's cart, HI's El Camino, VC's leaf blower and limo, RU's Lada, Hotter Than Hell's baja. Not in network
+  games (THUG1's own `if ! InMultiplayerGame`).
 
 The shared code (THUG2 writers, geometry conversion, nodes, installing) is in `thug2-level-converter-core/level_port`, used by
 `thug2-thps4-level-converter/thps4_levels` too.

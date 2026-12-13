@@ -117,14 +117,13 @@ test("PC-THUG1-21 / 22: THUGPRO's VC <-> SJ arrows and the limo's emptied script
     assert.ok(!targets("vc").some((t) => /transition_arrow/i.test(t)));
     assert.ok(!(COMPAT.edits.get("vc")?.created_at_start?.off ?? []).includes("trp_death_SJ"));
     assert.deepEqual(COMPAT.edits.get("vc")?.created_at_start?.on, ["TRG_drive_veh_leaf"]);
-    assert.deepEqual(portChanges.wonGoals(COMPAT.portChanges).get("vc"), ["VC_Goal_Race4"]);
     assert.equal(portChanges.drivingFiles(COMPAT.portChanges).length, 2);
     // (--no-port-changes: THUGPRO's entries as they are, no driving)
     setCompat("thugpro", true, false);
     assert.ok(targets("vc").includes("TRG_SCJ_arrow_01"));
     assert.ok(targets("vc").includes("TRG_drive_veh_limoScript"));
     assert.ok((COMPAT.edits.get("vc")?.created_at_start?.off ?? []).includes("trp_death_SJ"));
-    assert.equal(portChanges.wonGoals(COMPAT.portChanges).size, 0);
+    assert.ok(!COMPAT.portChanges.on("PC-THUG1-22"));
     assert.deepEqual(portChanges.drivingFiles(COMPAT.portChanges), []);
     // (--compat none: no THUGPRO entries to take back; the driving stays ours)
     setCompat("none");

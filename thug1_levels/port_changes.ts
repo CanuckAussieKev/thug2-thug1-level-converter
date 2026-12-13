@@ -22,7 +22,7 @@ export interface PortChange {
     target: string;
     why: string;
     required: boolean;
-    data: compat.Entry; // (the whole entry: a change's own data besides the common fields - overrides, won_goals...)
+    data: compat.Entry; // (the whole entry: a change's own data besides the common fields - overrides, scripts...)
 }
 
 // The changes this converter makes (id -> what the code does), each with its entry in the data.
@@ -70,7 +70,7 @@ export const IMPLEMENTED: ReadonlyMap<string, string> = new Map([
     ],
     [
         "PC-THUG1-22",
-        "THUG1's drivable cars: its driving scripts installed, their goals counted as won (drivingScripts, thug1_port)",
+        "THUG1's drivable cars: its driving scripts installed, every drivable car's unlocking goals counted as won (drivingScripts, drivable_cars.ts, thug1_port)",
     ],
 ]);
 
@@ -146,19 +146,6 @@ export function overrides(changes: PortChanges, section: "thugpro_new" | "create
             }
             out.push({ level: o.level, name: o.name });
         }
-    }
-    return out;
-}
-
-// PC-THUG1-22's goals counted as won, by level code in lower case (names as THUG1's scripts give them); none when off.
-export function wonGoals(changes: PortChanges): Map<string, string[]> {
-    const out = new Map<string, string[]>();
-    if (!changes.on("PC-THUG1-22")) return out;
-    const won = (changes.entries.get("PC-THUG1-22")!.data.won_goals ?? {}) as Record<string, unknown>;
-    for (const [code, list] of Object.entries(won)) {
-        if (!Array.isArray(list) || !list.every((g) => typeof g === "string"))
-            throw new FormatError(`port_changes PC-THUG1-22: won_goals.${code} is not a list of names`);
-        out.set(code.toLowerCase(), list as string[]);
     }
     return out;
 }

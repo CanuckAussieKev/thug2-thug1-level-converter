@@ -45,6 +45,7 @@ import * as handEdits from "thug2-thugpro-compat/hand_edits.ts";
 import * as compat from "thug2-thugpro-compat/profile.ts";
 import * as thugproGoals from "thug2-thugpro-compat/thugpro_goals.ts";
 import * as thugproKills from "thug2-thugpro-compat/thugpro_kills.ts";
+import { carUnlocks } from "./drivable_cars.ts";
 import { applyTextEdits, DRIVING_EDITS } from "./driving.ts";
 import * as portChanges from "./port_changes.ts";
 import * as thug1 from "./thug1.ts";
@@ -858,8 +859,14 @@ export function convertLevelNodes(
                 : tpNew.level.entries
                       .filter((e) => e.kind === "script" && e.op === "add")
                       .map((e) => handEdits.checksumOf(e.target));
-        // (PC-THUG1-22: a level in its won_goals keeps its drivable cars - THUG1's driving scripts callable, those goals won)
-        const won = portChanges.wonGoals(pc).get(code.toLowerCase());
+        // (PC-THUG1-22, round BATCH11: a level with drivable cars keeps them - THUG1's driving scripts callable, the goals
+        // that unlock its cars counted as won: drivable_cars.ts, from THUG1's own data)
+        const unlocks = pc.on("PC-THUG1-22") ? carUnlocks(array, [...levelSources, ...port.shared]) : null;
+        const won = unlocks?.cars.length ? unlocks.goals : undefined;
+        if (unlocks?.cars.length)
+            report.push(
+                `drivable cars (PC-THUG1-22): ${unlocks.cars.map((c) => qb.nameText(c, names)).join(", ")}; goals counted as won: ${[...unlocks.goals].map((g) => qb.nameText(g, names)).join(", ") || "none"}`,
+            );
         const ported = thug1Port.portScripts(
             port,
             levelSources,
@@ -1032,7 +1039,7 @@ export function convertLevelNodes(
 // that call into them (goal_initialize_skater's GetVehicleSetup, switch_control's ToggleUserControlledVehicleMode).
 // make_menu_level puts them in the data overlay's scripts folder, where they replace the empty ones
 // (ported_levels.installFiles). Their scripts are then the game's own for the scripts of the levels the change names
-// (port.driving; the other levels' drivable cars stay parked, as before: untried). Returns the files written.
+// (port.driving: the levels with a drivable car - drivable_cars.ts). Returns the files written.
 export function drivingScripts(port: thug1Port.Thug1Port, qbPre: string, out: string, ns: string): string[] {
     const written: string[] = [];
     for (const file of portChanges.drivingFiles(COMPAT.portChanges)) {
