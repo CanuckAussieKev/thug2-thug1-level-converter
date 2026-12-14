@@ -45,7 +45,7 @@ import * as handEdits from "thug2-thugpro-compat/hand_edits.ts";
 import * as compat from "thug2-thugpro-compat/profile.ts";
 import * as thugproGoals from "thug2-thugpro-compat/thugpro_goals.ts";
 import * as thugproKills from "thug2-thugpro-compat/thugpro_kills.ts";
-import { type CarUnlocks, carsCreatedFrom, carUnlocks } from "./drivable_cars.ts";
+import { type CarUnlocks, carCreators, carsCreatedFrom, carUnlocks } from "./drivable_cars.ts";
 import { applyTextEdits, DRIVING_EDITS } from "./driving.ts";
 import * as portChanges from "./port_changes.ts";
 import * as thug1 from "./thug1.ts";
@@ -563,7 +563,8 @@ function levelNodesOf(side: Side, converted: readonly Struct[]): Set<number> {
 // added trigger script can't loses it), the set / emptied ones (applied to the compiled .qb), the report.
 interface NewScripts {
     adds: Map<number, Buffer>;
-    later: { e: thugproNew.NewEntry; name: number; code: Buffer }[];
+    // (netOnly: a set / remove on a drivable car's way that cuts it - THUGPRO's in network games only, round BATCH12)
+    later: { e: thugproNew.NewEntry; name: number; code: Buffer; netOnly?: boolean }[];
     levelNodes: Set<number>;
     report: string[];
 }
@@ -662,6 +663,12 @@ function prepareNewScripts(
             continue;
         }
         if (cars !== null && cars.scripts.has(name) && !keepsTheWay(code, name, cars)) {
+            // (round BATCH12 - the user's decision 2026-12-14: THUGPRO's script in network games, THUG1's outside them -
+            // the car there in free skate; applyNewScripts makes the script a dispatcher)
+            if (e.op !== "add") {
+                out.later.push({ e, name, code, netOnly: true });
+                continue;
+            }
             out.report.push(
                 `  THUGPRO new, left out: ${e.id} ${e.op} ${e.target}: on a drivable car's way, THUGPRO's leaves the car out (PC-THUG1-22)`,
             );
@@ -751,7 +758,9 @@ function applyNewScripts(
     const counts = { add: 0, set: 0, remove: 0 };
     const nodeNames = nodeNamesOf(converted, sectors, names);
     const undrawn = undrawnOf(converted, sectors, names);
-    for (const { e, name, code } of s.later) {
+    const ours = thugproNew.rawScripts(data);
+    const netOnly: string[] = [];
+    for (const { e, name, code, netOnly: split } of s.later) {
         if (!defined.has(name)) {
             lines.push(
                 `  THUGPRO new: ${e.id} ${e.op} ${e.target}: ERROR - our level has no such script (not applied)`,
@@ -772,7 +781,17 @@ function applyNewScripts(
                 continue;
             }
         }
-        replaced.set(name, e.op === "remove" ? thugproNew.emptyScript(name) : code);
+        const theirs = e.op === "remove" ? thugproNew.emptyScript(name) : code;
+        if (split) {
+            // (THUG1's script kept as THUG1_<name>, THUGPRO's as THUGPRO_<name>; <name> runs the one of the game mode)
+            const text = qb.nameText(name, names);
+            const thug1Name = checksumNamed(names, `THUG1_${text}`);
+            const thugproName = checksumNamed(names, `THUGPRO_${text}`);
+            replaced.set(thug1Name, renamedScript(ours.get(name)!, thug1Name));
+            replaced.set(thugproName, renamedScript(theirs, thugproName));
+            replaced.set(name, netDispatcher(name, thugproName, thug1Name));
+            netOnly.push(`${e.id} ${e.op} ${e.target}`);
+        } else replaced.set(name, theirs);
         counts[e.op] += 1;
     }
     for (const [name, code] of s.adds) {
@@ -785,7 +804,44 @@ function applyNewScripts(
     }
     const out = thugproNew.spliceScripts(data, replaced, (d, m) => scriptPort.appendScripts(d, m, names));
     lines.push(`  TPN-THUG1-3 THUGPRO's scripts: ${counts.add} added, ${counts.set} set, ${counts.remove} emptied`);
+    if (netOnly.length)
+        lines.push(
+            `  TPN-THUG1-3 on a drivable car's way, THUGPRO's in network games only (THUG1's outside): ${netOnly.join(", ")}`,
+        );
     return [out, lines];
+}
+
+function checksumNamed(names: Map<number, string>, text: string): number {
+    const v = qb.checksum(text);
+    if (!names.has(v)) names.set(v, text);
+    return v;
+}
+
+// A compiled script (`23 16 <name> ... 24 01`) under another name.
+function renamedScript(code: Buffer, name: number): Buffer {
+    const out = Buffer.from(code);
+    out.writeUInt32LE(name >>> 0, 2);
+    return out;
+}
+
+// `script <name> { if InNetGame { <net> <...> } else { <other> <...> } }`, compiled (the bytes NeverScript gives it).
+function netDispatcher(name: number, net: number, other: number): Buffer {
+    const u32 = (v: number): Buffer => {
+        const b = Buffer.alloc(4);
+        b.writeUInt32LE(v >>> 0);
+        return b;
+    };
+    return Buffer.concat([
+        Buffer.from([0x23, 0x16]),
+        u32(name),
+        Buffer.from([0x01, 0x47, 0x12, 0x00, 0x16]),
+        u32(qb.checksum("InNetGame")),
+        Buffer.from([0x01, 0x16]),
+        u32(net),
+        Buffer.from([0x2c, 0x01, 0x48, 0x0b, 0x00, 0x01, 0x16]),
+        u32(other),
+        Buffer.from([0x2c, 0x01, 0x28, 0x01, 0x24, 0x01]),
+    ]);
 }
 
 export function convertLevelNodes(
@@ -979,6 +1035,9 @@ export function convertLevelNodes(
     let newReported = false;
     let goalsReported = false;
     let goals: thugproGoals.GoalScripts | null = null;
+    // (round BATCH12: the scripts THUG1's own goals_script calls that create a drivable car - read before TP-73 puts
+    // THUGPRO's goals_script in its place)
+    let thug1Creators = new Map<number, number[]>();
     let sharedReported = false;
     let idleReported = false;
     const writeQb = (source: string): void => {
@@ -1007,6 +1066,13 @@ export function convertLevelNodes(
                 engineOnly: COMPAT.goals.engineOnly,
             });
             if (goals !== null) {
+                const thug1Goals = starts.get("goals_script");
+                if (unlocks?.cars.length && thug1Goals !== undefined)
+                    thug1Creators = carCreators(
+                        unlocks.cars,
+                        [qb.checksum(String(thug1Goals))],
+                        [new scriptPort.Source(data, "level", true), ...port.shared],
+                    );
                 const allNames = new Map([...goals.names, ...names]);
                 fs.writeFileSync(
                     qbPath,
@@ -1040,10 +1106,31 @@ export function convertLevelNodes(
         // (TP-73: THUGPRO's goals_script, its global values - THUGPRO_G_* - with the node array's text)
         const g: thugproGoals.GoalScripts = goals;
         starts.set("goals_script", g.goalsScript);
-        if (g.globalsNs) {
-            text += g.globalsNs;
-            writeQb(text);
+        if (g.globalsNs) text += g.globalsNs;
+        // (round BATCH12 - the user's decision 2026-12-14: THUGPRO's goals are for network games; outside them a car
+        // THUG1's goals_script created - Moscow's Lada: RU_Goals -> RU_CreateParkedCar - is created as THUG1 does. A
+        // goals_script of ours runs THUGPRO's, then, outside network games, the THUG1 scripts that create a car
+        // THUGPRO's way doesn't)
+        if (unlocks?.cars.length && thug1Creators.size && port !== null) {
+            const level = new scriptPort.Source(fs.readFileSync(qbPath), "level", true);
+            const startNames = [...starts.values()].map((v) => qb.checksum(String(v)));
+            const made = carsCreatedFrom(unlocks.cars, startNames, [level, ...port.shared]);
+            const calls = [
+                ...new Set(unlocks.cars.filter((c) => !made.has(c)).flatMap((c) => thug1Creators.get(c) ?? [])),
+            ].filter((sc) => level.scripts.has(sc) || port.shared.some((x) => x.scripts.has(sc)));
+            if (calls.length) {
+                const wrapper = `THUG1_${name}_Goals`;
+                text +=
+                    `script ${wrapper} {\n    ${g.goalsScript} \n    if InNetGame {\n    } else {\n` +
+                    calls.map((sc) => `        ${qb.nameText(sc, names)} \n`).join("") +
+                    "    }\n}\n";
+                starts.set("goals_script", wrapper);
+                report.push(
+                    `  THUG1's car creators outside network games (THUGPRO's goals_script, TP-73, in them): ${calls.map((sc) => qb.nameText(sc, names)).join(", ")}`,
+                );
+            }
         }
+        writeQb(text);
     }
     // (PC-THUG1-22: the drivable cars the converted level's start scripts create or that are there from the start - one
     // whose way something cut, such as THUGPRO's goals_script, TP-73, kept for its net games' goals, is reported absent)

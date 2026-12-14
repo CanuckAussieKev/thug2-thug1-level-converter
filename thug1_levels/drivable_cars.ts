@@ -200,3 +200,39 @@ export function carsCreatedFrom(
     }
     return out;
 }
+
+// (round BATCH12) The scripts that create each car, called from the given start scripts' way: for a car, the outermost
+// script a statement on that way calls that creates it (RU_Goals -> RU_CreateParkedCar for Moscow's Lada) - to call it
+// again where an edit kept for network games (THUGPRO's goals_script, TP-73) cut the way. A car created by a Create
+// written in a start script itself (no script to call) has none.
+export function carCreators(
+    cars: readonly number[],
+    starts: readonly number[],
+    sources: readonly Source[],
+): Map<number, number[]> {
+    const scripts = scriptsOf(sources);
+    const statementCreates = creation(scripts, new Set(cars));
+    const out = new Map<number, number[]>();
+    const seen = new Set<number>();
+    const todo = [...starts];
+    while (todo.length) {
+        const script = todo.pop()!;
+        if (seen.has(script) || !scripts.has(script)) continue;
+        seen.add(script);
+        for (const st of statements(scripts.get(script)!)) {
+            const content = contentOf(st);
+            const head = content[0]?.name();
+            const made = statementCreates(content);
+            if (head != null && scripts.has(head) && made.length) {
+                for (const car of made) {
+                    const list = out.get(car) ?? [];
+                    if (!list.includes(head)) list.push(head);
+                    out.set(car, list);
+                }
+                continue;
+            }
+            for (const t of content) if (t.name() !== null && scripts.has(t.name()!)) todo.push(t.name()!);
+        }
+    }
+    return out;
+}
