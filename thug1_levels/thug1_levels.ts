@@ -518,7 +518,7 @@ export function convertGeometry(
     const scene1 = thug1.readScene(need(files, `${base}.scn.xbx`), `${base}.scn.xbx`);
     const scene = geometry.convertScene(scene1, warnings, scene1.materials);
     const textures = tex.readTex(need(files, `${base}.tex.xbx`), `${base}.tex.xbx`);
-    const converted = tex.depalettise(textures);
+    const [converted] = tex.toThug2Textures(textures);
     let col = null;
     let editReport: string[] = [];
     if (keepTriggers !== null) {

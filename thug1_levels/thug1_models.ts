@@ -117,7 +117,7 @@ export class Thug1Models {
             out.push([`${key}.xbx`, thug2Scene.writeScene(thug1.toThug2Model(read, key))]);
         }
         const textures = tex.readTex(texture, `${base}.tex.xbx`);
-        tex.depalettise(textures);
+        tex.toThug2Textures(textures);
         out.push([`${base}.tex.xbx`, tex.writeTex(textures)]);
         const col = this.read(`models\\${base}.col.xbx`);
         if (col !== null) {

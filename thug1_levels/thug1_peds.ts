@@ -34,6 +34,7 @@ import * as pedRigs from "thug2-level-converter-core/level_port/ped_rigs.ts";
 import * as prx from "thug2-level-converter-core/level_port/prx.ts";
 import * as qb from "thug2-level-converter-core/level_port/qb.ts";
 import { checksum, Name, Struct } from "thug2-level-converter-core/level_port/qb.ts";
+import * as texFiles from "thug2-level-converter-core/level_port/tex.ts";
 import * as thug2Col from "thug2-level-converter-core/level_port/thug2_col.ts";
 import * as thug2Scene from "thug2-level-converter-core/level_port/thug2_scene.ts";
 import { decodeLatin1, hex8 } from "thug2-level-converter-core/lib/text.ts";
@@ -318,7 +319,14 @@ export class Thug1Peds {
             try {
                 const scene = thug2Scene.writeScene(thug1.toThug2Skin(thug1.readScene(skin, mesh), mesh, BONES));
                 out = `models/${MODELS}/${mesh.replaceAll("\\", "/").slice("models/".length)}`;
-                this.pending.set(out, { skin: scene, tex, cas: this.file(`${base}.cas.xbx`) });
+                // (round CORE75: its texels as THUG2's loader reads them - THUG.exe's unswizzles uncompressed levels, texFiles.toThug2Textures)
+                const textures = texFiles.readTex(tex, `${base}.tex.xbx`);
+                texFiles.toThug2Textures(textures);
+                this.pending.set(out, {
+                    skin: scene,
+                    tex: texFiles.writeTex(textures),
+                    cas: this.file(`${base}.cas.xbx`),
+                });
             } catch (e) {
                 if (!(e instanceof Error)) throw e;
                 this.failures.set(mesh, e.message);
