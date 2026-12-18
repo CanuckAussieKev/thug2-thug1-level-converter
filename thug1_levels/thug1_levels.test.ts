@@ -14,6 +14,7 @@ import {
     levelName,
     netSplit,
     netTriggersOff,
+    notOutsideNetGames,
     ownName,
     setCompat,
     skyName,
@@ -223,4 +224,28 @@ test("netSplit: THUGPRO's version of a THUG1 script in network games only, THUG1
         0x01,
         0x00,
     ]);
+});
+
+test("notOutsideNetGames: THUGPRO's edits to a node absent in net games left out - TP-32 / 34 / 35 (round ROCKETARM)", () => {
+    const node = (name: string, absent: boolean): Struct =>
+        new Struct([
+            [new Name(checksum("Name")), new Name(checksum(name))],
+            [null, new Name(checksum("CreatedAtStart"))],
+            ...(absent ? [[null, new Name(checksum("AbsentInNetGames"))] as [null, Name]] : []),
+        ]);
+    const array = [node("Tape", true), node("Rail", false), node("Back", true), node("Dog", true)];
+    const place = { pos: [1, 2, 3], angles: [0, 0, 0] };
+    const [edits, left] = notOutsideNetGames(
+        {
+            net_presence: { present: ["Back"], absent: ["Rail"] },
+            created_at_start: { off: ["Tape", "Back"], on: ["Rail"] },
+            moved_nodes: { Tape: place, Back: place },
+            node_values: { Dog: { "-Visible": true }, Back: { model: null } },
+        },
+        array,
+    );
+    assert.deepEqual(edits.created_at_start, { on: [], off: ["Back"] }); // (Rail: the edit makes it absent)
+    assert.deepEqual(Object.keys(edits.moved_nodes ?? {}), ["Back"]);
+    assert.deepEqual(Object.keys(edits.node_values ?? {}), ["Back"]);
+    assert.deepEqual(left.sort(), ["TP-32 Tape", "TP-34 Rail", "TP-34 Tape", "TP-35 Dog"]);
 });
