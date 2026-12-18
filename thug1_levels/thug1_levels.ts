@@ -563,8 +563,8 @@ function levelNodesOf(side: Side, converted: readonly Struct[]): Set<number> {
 // added trigger script can't loses it), the set / emptied ones (applied to the compiled .qb), the report.
 interface NewScripts {
     adds: Map<number, Buffer>;
-    // (netOnly: a set / remove on a drivable car's way that cuts it - THUGPRO's in network games only, round BATCH12)
-    later: { e: thugproNew.NewEntry; name: number; code: Buffer; netOnly?: boolean }[];
+    // (set / remove: THUGPRO's in network games only, THUG1's outside them - applyNewScripts)
+    later: { e: thugproNew.NewEntry; name: number; code: Buffer }[];
     levelNodes: Set<number>;
     report: string[];
 }
@@ -662,13 +662,7 @@ function prepareNewScripts(
             out.report.push(`  THUGPRO new, left out: ${e.id} ${e.op} ${e.target}: ${why}`);
             continue;
         }
-        if (cars !== null && cars.scripts.has(name) && !keepsTheWay(code, name, cars)) {
-            // (round BATCH12 - the user's decision 2026-12-14: THUGPRO's script in network games, THUG1's outside them -
-            // the car there in free skate; applyNewScripts makes the script a dispatcher)
-            if (e.op !== "add") {
-                out.later.push({ e, name, code, netOnly: true });
-                continue;
-            }
+        if (e.op === "add" && cars !== null && cars.scripts.has(name) && !keepsTheWay(code, name, cars)) {
             out.report.push(
                 `  THUGPRO new, left out: ${e.id} ${e.op} ${e.target}: on a drivable car's way, THUGPRO's leaves the car out (PC-THUG1-22)`,
             );
@@ -743,7 +737,10 @@ function keepsTheWay(code: Buffer, name: number, cars: CarUnlocks): boolean {
     return false;
 }
 
-// TPN-THUG1-3 on the compiled .qb: THUGPRO's set scripts replace ours, emptied ones are emptied, added ones are added.
+// TPN-THUG1-3 on the compiled .qb: added scripts are added; THUGPRO's set (and emptied) scripts are THUGPRO's in network
+// games only - <name> becomes a dispatcher running THUGPRO_<name> in a network game, THUG1_<name> (THUG1's own)
+// elsewhere. Outside network games THUGPRO is no source (the user, 2026-12-13); before round SCRIPTDIFF only the
+// scripts on a drivable car's way were split (round BATCH12) and THUGPRO's replaced THUG1's other 600 in every mode.
 function applyNewScripts(
     s: NewScripts,
     data: Buffer,
@@ -759,8 +756,7 @@ function applyNewScripts(
     const nodeNames = nodeNamesOf(converted, sectors, names);
     const undrawn = undrawnOf(converted, sectors, names);
     const ours = thugproNew.rawScripts(data);
-    const netOnly: string[] = [];
-    for (const { e, name, code, netOnly: split } of s.later) {
+    for (const { e, name, code } of s.later) {
         if (!defined.has(name)) {
             lines.push(
                 `  THUGPRO new: ${e.id} ${e.op} ${e.target}: ERROR - our level has no such script (not applied)`,
@@ -782,16 +778,7 @@ function applyNewScripts(
             }
         }
         const theirs = e.op === "remove" ? thugproNew.emptyScript(name) : code;
-        if (split) {
-            // (THUG1's script kept as THUG1_<name>, THUGPRO's as THUGPRO_<name>; <name> runs the one of the game mode)
-            const text = qb.nameText(name, names);
-            const thug1Name = checksumNamed(names, `THUG1_${text}`);
-            const thugproName = checksumNamed(names, `THUGPRO_${text}`);
-            replaced.set(thug1Name, renamedScript(ours.get(name)!, thug1Name));
-            replaced.set(thugproName, renamedScript(theirs, thugproName));
-            replaced.set(name, netDispatcher(name, thugproName, thug1Name));
-            netOnly.push(`${e.id} ${e.op} ${e.target}`);
-        } else replaced.set(name, theirs);
+        for (const [k, v] of netSplit(name, ours.get(name)!, theirs, names)) replaced.set(k, v);
         counts[e.op] += 1;
     }
     for (const [name, code] of s.adds) {
@@ -803,12 +790,24 @@ function applyNewScripts(
         counts.add += 1;
     }
     const out = thugproNew.spliceScripts(data, replaced, (d, m) => scriptPort.appendScripts(d, m, names));
-    lines.push(`  TPN-THUG1-3 THUGPRO's scripts: ${counts.add} added, ${counts.set} set, ${counts.remove} emptied`);
-    if (netOnly.length)
-        lines.push(
-            `  TPN-THUG1-3 on a drivable car's way, THUGPRO's in network games only (THUG1's outside): ${netOnly.join(", ")}`,
-        );
+    lines.push(
+        `  TPN-THUG1-3 THUGPRO's scripts: ${counts.add} added, ${counts.set} set, ${counts.remove} emptied ` +
+            "(set and emptied in network games only: THUG1's outside them)",
+    );
     return [out, lines];
+}
+
+// THUGPRO's version of a THUG1 script in network games only: THUG1's kept as THUG1_<name>, THUGPRO's as
+// THUGPRO_<name>, and <name> runs the one of the game mode (netDispatcher). `ours` / `theirs` compiled scripts.
+export function netSplit(name: number, ours: Buffer, theirs: Buffer, names: Map<number, string>): Map<number, Buffer> {
+    const text = qb.nameText(name, names);
+    const thug1Name = checksumNamed(names, `THUG1_${text}`);
+    const thugproName = checksumNamed(names, `THUGPRO_${text}`);
+    return new Map([
+        [thug1Name, renamedScript(ours, thug1Name)],
+        [thugproName, renamedScript(theirs, thugproName)],
+        [name, netDispatcher(name, thugproName, thug1Name)],
+    ]);
 }
 
 function checksumNamed(names: Map<number, string>, text: string): number {
