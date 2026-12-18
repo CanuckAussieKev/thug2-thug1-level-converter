@@ -384,28 +384,53 @@ const CREATED_AT_START = qb.checksum("CreatedAtStart");
 
 // (round THUG1ALL) THUGPRO's value changes (TP-35) without those to nodes absent in net games that it leaves absent:
 // THUGPRO is a source only for net games (the user, 2026-12-13), and such a change shows only outside them - the node
-// stays THUG1's own there (New Jersey's two dogs, which THUGPRO made model-less game objects). Returns the edits and the
-// nodes left as THUG1 has them.
+// stays THUG1's own there (New Jersey's two dogs, which THUGPRO made model-less game objects). (round ROCKETARM) And
+// so its CreatedAtStart changes (TP-34: New Jersey's skitch node, the levels' secret tapes and old-school icons...) and
+// its moves (TP-32) of such nodes. Returns the edits and the nodes left as THUG1 has them ("TP-n node").
 export function notOutsideNetGames(
     edits: handEdits.LevelEdits,
     array: readonly qb.QbValue[],
 ): [handEdits.LevelEdits, string[]] {
-    const values = edits.node_values;
-    if (values === undefined) return [edits, []];
     const absent = new Set<number>();
     for (const n of array) {
         const name = n instanceof Struct ? n.get("Name") : undefined;
         if (n instanceof Struct && name instanceof Name && absentInNetGames(n)) absent.add(name.value);
     }
     const present = new Set((edits.net_presence?.present ?? []).map(handEdits.checksumOf));
-    const kept: Record<string, Record<string, handEdits.Json>> = {};
-    const left: string[] = [];
-    for (const [node, change] of Object.entries(values)) {
+    const madeAbsent = new Set((edits.net_presence?.absent ?? []).map(handEdits.checksumOf));
+    const netAbsent = (node: string): boolean => {
         const key = handEdits.checksumOf(node);
-        if (absent.has(key) && !present.has(key) && !("-AbsentInNetGames" in change)) left.push(node);
-        else kept[node] = change;
+        return (absent.has(key) && !present.has(key)) || madeAbsent.has(key);
+    };
+    const left: string[] = [];
+    const out: handEdits.LevelEdits = { ...edits };
+    if (edits.node_values !== undefined) {
+        const kept: Record<string, Record<string, handEdits.Json>> = {};
+        for (const [node, change] of Object.entries(edits.node_values)) {
+            if (netAbsent(node) && !("-AbsentInNetGames" in change)) left.push(`TP-35 ${node}`);
+            else kept[node] = change;
+        }
+        out.node_values = kept;
     }
-    return [{ ...edits, node_values: kept }, left];
+    if (edits.created_at_start !== undefined) {
+        const keep = (list: string[] | undefined): string[] | undefined => {
+            if (list === undefined) return undefined;
+            for (const node of list) if (netAbsent(node)) left.push(`TP-34 ${node}`);
+            return list.filter((node) => !netAbsent(node));
+        };
+        const on = keep(edits.created_at_start.on);
+        const off = keep(edits.created_at_start.off);
+        out.created_at_start = { ...(on ? { on } : {}), ...(off ? { off } : {}) };
+    }
+    if (edits.moved_nodes !== undefined) {
+        const kept: Record<string, handEdits.Placement> = {};
+        for (const [node, place] of Object.entries(edits.moved_nodes)) {
+            if (netAbsent(node)) left.push(`TP-32 ${node}`);
+            else kept[node] = place;
+        }
+        out.moved_nodes = kept;
+    }
+    return [out, left];
 }
 
 export function levelName(
@@ -894,7 +919,9 @@ export function convertLevelNodes(
     const [edits, netOnly] = allEdits === undefined ? [undefined, []] : notOutsideNetGames(allEdits, array);
     if (edits !== undefined) report.push(...handEdits.applyNodeEdits(array, names, edits, code));
     if (netOnly.length)
-        report.push(`TP-35 left out, the nodes are absent in net games: ${netOnly.length} (${netOnly.join(", ")})`);
+        report.push(
+            `THUGPRO's edits left out, the nodes are absent in net games: ${netOnly.length} (${netOnly.join(", ")})`,
+        );
     // (TPN-THUG1-2: THUGPRO's own nodes - thugpro_new.ts; kept whole by the node pass)
     let forced = new Set<Struct>();
     if (tpNew !== null) {
