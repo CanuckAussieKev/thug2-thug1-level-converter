@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checksum, Name, Struct, Vector } from "thug2-level-converter-core/level_port/qb.ts";
+import { checksum, Name, Struct, tokens, Vector } from "thug2-level-converter-core/level_port/qb.ts";
 import { zfightGates } from "thug2-level-converter-core/level_port/zfight_gate.ts";
 import { applyTextEdits, DRIVING_EDITS } from "./driving.ts";
 import * as portChanges from "./port_changes.ts";
@@ -12,6 +12,7 @@ import {
     COMPAT,
     faceFlags,
     levelName,
+    netSplit,
     netTriggersOff,
     ownName,
     setCompat,
@@ -181,4 +182,45 @@ test("TP-77: a trigger script THUGPRO took off runs outside network games only; 
         ),
     );
     assert.deepEqual(netTriggersOff(text, [], kills), { text, nodes: 0 });
+});
+
+test("netSplit: THUGPRO's version of a THUG1 script in network games only, THUG1's elsewhere (round SCRIPTDIFF)", () => {
+    const word = (n: string): Buffer => {
+        const b = Buffer.alloc(5);
+        b[0] = 0x16;
+        b.writeUInt32LE(checksum(n) >>> 0, 1);
+        return b;
+    };
+    const script = (n: string, body: string): Buffer =>
+        Buffer.concat([Buffer.from([0x23]), word(n), Buffer.from([0x01]), word(body), Buffer.from([0x01, 0x24, 0x01])]);
+    const names = new Map([[checksum("NJ_Door"), "NJ_Door"]]);
+    const out = netSplit(checksum("NJ_Door"), script("NJ_Door", "Ours"), script("NJ_Door", "Theirs"), names);
+    assert.ok(out.get(checksum("THUG1_NJ_Door"))!.equals(script("THUG1_NJ_Door", "Ours")));
+    assert.ok(out.get(checksum("THUGPRO_NJ_Door"))!.equals(script("THUGPRO_NJ_Door", "Theirs")));
+    const text = [...tokens(Buffer.concat([out.get(checksum("NJ_Door"))!, Buffer.from([0])]), true)].map(([, t, p]) =>
+        t === 0x16
+            ? (names.get(p.readUInt32LE(0)) ?? (p.readUInt32LE(0) === checksum("InNetGame") ? "InNetGame" : "?"))
+            : t,
+    );
+    assert.deepEqual(text, [
+        0x23,
+        "NJ_Door",
+        0x01,
+        0x47,
+        "InNetGame",
+        0x01,
+        "THUGPRO_NJ_Door",
+        0x2c,
+        0x01,
+        0x48,
+        0x01,
+        "THUG1_NJ_Door",
+        0x2c,
+        0x01,
+        0x28,
+        0x01,
+        0x24,
+        0x01,
+        0x00,
+    ]);
 });
