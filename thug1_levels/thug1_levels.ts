@@ -895,6 +895,7 @@ export function convertLevelNodes(
     sectorsIn: Set<number> | null = null,
     tpNew: NewContext | null = null,
     careerPre: string | null = null, // (round THUG1CAREER) THUG1's qb.pre: the level's career is made from it
+    careerLoads: ReadonlyMap<number, string> = new Map(), // (round T1STORY) thug1_career.ts CareerInput.loads
 ): LevelNodes {
     const pc = COMPAT.portChanges;
     // sectorsIn: the converted scene's sector checksums (sceneSectors).
@@ -1243,6 +1244,7 @@ export function convertLevelNodes(
             sectors,
             code,
             level: name,
+            loads: careerLoads,
         });
         if (career !== null) {
             const careerPath = path.join(outDir, `${name}_career.qb`);
@@ -1418,6 +1420,13 @@ export function cmdConvert(args: Args): void {
     const select = careerPre !== null ? selectLevels(careerPre) : [];
     for (const l of select) storyLoads.add(l.load);
     const selectTitle = new Map(select.map((l) => [l.load, l.text]));
+    // (round T1STORY) every level's load script as converted, by THUG1's (thug1_career.ts CareerInput.loads)
+    const careerLoads = new Map<number, string>();
+    for (const [code] of LEVELS) {
+        const struct = structs.get(code.toLowerCase());
+        const load = loadOf(struct);
+        if (load !== null) careerLoads.set(load, `Load_${levelName(code, struct, thug2Loads, args.legacyNames)}`);
+    }
     for (const requested of wanted) {
         const info = BY_CODE.get(requested.toLowerCase());
         if (!info) {
@@ -1454,6 +1463,7 @@ export function cmdConvert(args: Args): void {
             null,
             tpNew,
             loadOf(struct) !== null && storyLoads.has(loadOf(struct)!) ? careerPre : null,
+            careerLoads,
         );
         const thug1Load = struct?.get("load_script");
         if (career !== null && thug1Load instanceof Name) {

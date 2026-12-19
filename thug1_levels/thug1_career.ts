@@ -542,6 +542,9 @@ export interface CareerInput {
     sectors: ReadonlySet<number>;
     code: string; // THUG1's level code (NJ)
     level: string; // the converted level's name (nj)
+    // (round T1STORY) every converted level's load script by THUG1's (Load_NY -> Load_ny, Load_SE -> Load_hh): the story's
+    // stage scripts change level by THUG1's names (chapter_info.qb NJ_StageSwitch_GoingToNY's change_level level=load_ny)
+    loads?: ReadonlyMap<number, string>;
 }
 
 export interface CareerLevel {
@@ -591,6 +594,11 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
     for (const s of levelSources) for (const [k, v] of s.scripts) levelBodies.set(k, v);
     const goals = goalIds(goalsValue.value, levelBodies, templates, level);
     const map = renames(sources, names, goalsValue.value, goalsScript);
+    for (const [thug1, load] of input.loads ?? []) {
+        const value = checksum(load);
+        names.set(value, load);
+        if (value !== thug1) map.set(thug1, value);
+    }
     let edited = 0;
     for (const s of sources) {
         renamedSource(s, map);
@@ -648,6 +656,7 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
         label === thug1Port.LEVEL || thug1Port.SHARED_SOURCES.includes(label) || CAREER_FILE.test(label);
     const provided = new Set([
         ...input.levelScripts,
+        ...[...(input.loads?.values() ?? [])].map(checksum), // (the levels' load scripts: the overlay's Levels.qb)
         ...PROVIDED,
         ...["LoadTerrain", "LoadAllParticleTextures", "load_level_anims"].map(checksum),
     ]);
