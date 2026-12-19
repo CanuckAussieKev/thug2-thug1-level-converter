@@ -1,0 +1,255 @@
+// NOT ORIGINAL - thug1_career.ts (round THUG1CAREER): the story career's renames, goal ids, story tables and careers
+// JSON, on token streams and tables shaped as THUG1's (scripts\game\goal_utilities.qb AddGoal_Collect / AddGoal_Gaps,
+// levels\nj\nj_scripts.qb NJ_Goals, scripts\game\menu\chapter_info.qb CHAPTER_GOALS ...).
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { checksum, Name, Struct } from "thug2-level-converter-core/level_port/qb.ts";
+import { nameTok, Tok } from "thug2-level-converter-core/level_port/script_port.ts";
+import {
+    CAREER_FILE,
+    type CareerLevel,
+    careerJson,
+    goalIds,
+    goalTypeOf,
+    renamedAt,
+    renamedValue,
+    STORY_EDITS,
+    storyOf,
+    storyOrder,
+} from "./thug1_career.ts";
+
+const n = (text: string): Tok => nameTok(checksum(text), 0);
+const t = (type: number): Tok => new Tok(type, Buffer.alloc(0), 0);
+const int = (v: number): Tok => {
+    const p = Buffer.alloc(4);
+    p.writeInt32LE(v);
+    return new Tok(0x17, p, 0);
+};
+const str = (s: string): Tok => new Tok(0x1b, Buffer.from(`${s}\0`, "latin1"), 0);
+const EQ = t(0x07);
+const EOL = t(0x01);
+const OPEN = t(0x03);
+const CLOSE = t(0x04);
+const ARG = t(0x2d);
+
+test("CAREER_FILE: THUG1's story files, not its goal editor or game flow", () => {
+    for (const f of ["goal_utilities.qb", "goal_gaps.qb", "chapter_info.qb", "select_sponsor.qb", "minigame_horse.qb"])
+        assert.ok(CAREER_FILE.test(f), f);
+    for (const f of ["gameflow.qb", "levels.qb", "skater_profile.qb", "nj_scripts.qb"])
+        assert.ok(!CAREER_FILE.test(f), f);
+});
+
+test("renames: a script / global named, not a parameter's key nor a parameter; `change` renames its global", () => {
+    const map = new Map([[checksum("goal_init"), checksum("thug1_goal_init")]]);
+    // goal_init <goal_id>          (a call: renamed)
+    assert.equal(renamedAt([n("goal_init"), EOL], 0, map), checksum("thug1_goal_init"));
+    // init=goal_init               (a parameter's key: kept... the value after = is renamed)
+    const body = [n("goal_init"), EQ, n("goal_init")];
+    assert.equal(renamedAt(body, 0, map), null);
+    assert.equal(renamedAt(body, 2, map), checksum("thug1_goal_init"));
+    // <goal_init>                  (a parameter: kept)
+    assert.equal(renamedAt([ARG, n("goal_init")], 1, map), null);
+    // change goal_init = 1         (the global it writes: renamed)
+    assert.equal(renamedAt([n("change"), n("goal_init"), EQ, int(1)], 1, map), checksum("thug1_goal_init"));
+    // globals' values (a goal's parameters naming its scripts)
+    const params = new Struct([[new Name(checksum("init")), new Name(checksum("goal_init"))]]);
+    const renamed = renamedValue([params], map) as Struct[];
+    assert.equal((renamed[0]!.get("init") as Name).value, checksum("thug1_goal_init"));
+});
+
+test("STORY_EDITS: THUG1's global flags and cash as the framework's", () => {
+    assert.equal(STORY_EDITS.get(checksum("SetGlobalFlag")), "PortedCareer_SetFlag");
+    assert.equal(STORY_EDITS.get(checksum("GoalManager_SpendCash")), "PortedCareer_SpendCash");
+    assert.equal(STORY_EDITS.has(checksum("GoalManager_AdvanceStage")), false);
+});
+
+test("goal types and ids: the template's goal_type, a version added from the call", () => {
+    // AddGoal_Collect: FormatText TextName=goal_type "Collect%v" v=<version> ... GoalManager_CreateGoalName goal_type=<goal_type>
+    const collect = [
+        n("FormatText"),
+        n("TextName"),
+        EQ,
+        n("goal_type"),
+        str("Collect%v"),
+        EOL,
+        ARG,
+        n("goal_type"),
+        EQ,
+        str("Collect"),
+        EOL,
+        n("GoalManager_CreateGoalName"),
+        n("goal_type"),
+        EQ,
+        ARG,
+        n("goal_type"),
+        EOL,
+    ];
+    assert.deepEqual(goalTypeOf(collect), ["Collect", true]);
+    const gaps = [n("GoalManager_CreateGoalName"), n("goal_type"), EQ, str("Gaps"), EOL];
+    assert.deepEqual(goalTypeOf(gaps), ["Gaps", false]);
+    assert.equal(goalTypeOf([n("foo"), EOL]), null);
+    const templates = new Map<number, [string, boolean]>([
+        [checksum("AddGoal_Collect"), ["Collect", true]],
+        [checksum("AddGoal_Gaps"), ["Gaps", false]],
+    ]);
+    // NJ_Goals: AddGoal_Collect {Version=5 ...}, AddGoal_Collect (no version), NJ_More_Goals -> AddGoal_Gaps
+    const goals = [
+        n("AddGoal_Collect"),
+        OPEN,
+        n("Version"),
+        EQ,
+        int(5),
+        CLOSE,
+        EOL,
+        n("AddGoal_Collect"),
+        OPEN,
+        CLOSE,
+        EOL,
+        n("NJ_More_Goals"),
+        EOL,
+    ];
+    const level = new Map([
+        [checksum("NJ_Goals"), goals],
+        [checksum("NJ_More_Goals"), [n("AddGoal_Gaps"), OPEN, CLOSE, EOL]],
+    ]);
+    assert.deepEqual(goalIds(checksum("NJ_Goals"), level, templates, "nj"), [
+        "nj_goal_collect5",
+        "nj_goal_collect",
+        "nj_goal_gaps",
+    ]);
+});
+
+const names = new Map<number, string>(
+    ["load_nj", "load_ny", "sponsor", "set_tod_day", "NJ_StageSwitch_1"].map((s) => [checksum(s), s]),
+);
+const N = (s: string): Name => new Name(checksum(s));
+const S = (entries: [string | null, unknown][]): Struct =>
+    new Struct(entries.map(([k, v]) => [k === null ? null : N(k), v as never]));
+
+function storyGlobals(): Map<number, unknown> {
+    return new Map<number, unknown>([
+        [
+            checksum("CHAPTER_GOALS"),
+            [
+                [
+                    [
+                        S([
+                            ["text", "Beat it"],
+                            ["goal_id", N("nj_goal_collect")],
+                        ]),
+                        S([
+                            ["text", "Go"],
+                            [null, N("final")],
+                        ]),
+                    ],
+                ],
+                [[S([["text", "Pick"]])]],
+                [
+                    [
+                        S([
+                            ["text", "NY"],
+                            ["goal_id", N("ny_goal_gaps")],
+                        ]),
+                    ],
+                ],
+            ],
+        ],
+        [checksum("CHAPTER_NUM_GOALS_TO_COMPLETE"), [[2], [1], [1]]],
+        [checksum("CHAPTER_COMPLETION_SCRIPTS"), [[S([["script_name", N("NJ_StageSwitch_1")]])], [0], [0]]],
+        [checksum("STAGE_TOD_SETTINGS"), [[N("set_tod_day")], [0], [0]]],
+        [
+            checksum("CHAPTER_LEVELS"),
+            [
+                S([
+                    ["text", "NEW JERSEY"],
+                    ["checksum", N("load_nj")],
+                    ["num", 1],
+                ]),
+                S([
+                    ["text", "SPONSOR PICK"],
+                    ["checksum", N("sponsor")],
+                    ["num", 0],
+                ]),
+                S([
+                    ["text", "MANHATTAN"],
+                    ["checksum", N("load_ny")],
+                    ["num", 2],
+                ]),
+            ],
+        ],
+        [checksum("CHAPTER_TITLES"), ["CHAPTER 1", "CHAPTER 2", "CHAPTER 3"]],
+        [checksum("CHAPTER_DESCRIPTIONS"), ["one", "two", "three"]],
+        [checksum("CHAPTER_STATUS"), [1, 0, 0]],
+        [
+            checksum("LEVEL_CHAPTER_MAP"),
+            S([
+                ["load_nj", 0],
+                ["load_ny", 2],
+            ]),
+        ],
+        [checksum("total_num_goals"), 3],
+    ]);
+}
+
+test("storyOf / storyOrder: chapter_info's tables as the career's story", () => {
+    const globals = storyGlobals() as Map<number, never>;
+    const levelOf = new Map([
+        [checksum("load_nj"), "nj"],
+        [checksum("load_ny"), "ny"],
+    ]);
+    const map = new Map([[checksum("NJ_StageSwitch_1"), checksum("thug1_NJ_StageSwitch_1")]]);
+    const all = new Map([...names, [checksum("thug1_NJ_StageSwitch_1"), "thug1_NJ_StageSwitch_1"]]);
+    const story = storyOf(globals, all, levelOf, map);
+    assert.equal(story.chapters.length, 3);
+    const first = story.chapters[0]!;
+    assert.equal(first.level, "nj");
+    assert.equal(first.open, true);
+    assert.equal(first.stages[0]!.needed, 2);
+    assert.equal(first.stages[0]!.tod, "set_tod_day");
+    assert.equal(first.stages[0]!.completion_script, "thug1_NJ_StageSwitch_1");
+    assert.deepEqual(first.stages[0]!.goals[1], { text: "Go", final: true });
+    assert.equal(story.chapters[1]!.level, null); // (SPONSOR PICK: no level)
+    assert.deepEqual(story.level_chapter, { nj: 0, ny: 2 });
+    assert.equal(story.total_goals, 3);
+    assert.equal(story.tables.CHAPTER_GOALS, "thug1_CHAPTER_GOALS");
+    // the levels in the story's order, at their first chapter
+    assert.deepEqual(storyOrder(globals, levelOf), [
+        [checksum("load_nj"), 0],
+        [checksum("load_ny"), 2],
+    ]);
+});
+
+test("careerJson: flow story, the levels by their chapters, the left-out counted with their round", () => {
+    const globals = storyGlobals() as Map<number, never>;
+    const levelOf = new Map([[checksum("load_nj"), "nj"]]);
+    const story = storyOf(globals, names, levelOf, new Map());
+    const result = {
+        goalsScript: "nj_career_goals",
+        nodesName: "nj_career_nodes",
+        goals: ["nj_goal_collect"],
+        leftOut: new Map([["PlayCutscene", 4]]),
+        storyCalls: new Map([["GoalManager_AdvanceStage", 2]]),
+    } as unknown as CareerLevel;
+    const json = careerJson(
+        [
+            [checksum("load_nj"), 0],
+            [checksum("load_ny"), 2],
+        ],
+        [{ code: "NJ", name: "nj", thug1Load: checksum("load_nj"), load: "Load_nj", title: "New Jersey", result }],
+        story,
+    );
+    assert.equal(json.flow, "story");
+    assert.equal(json.script_prefix, "thug1_");
+    const levels = json.levels as Record<string, unknown>[];
+    assert.equal(levels.length, 1);
+    assert.deepEqual(levels[0]!.unlock, { kind: "story", chapter: 0, open: true });
+    assert.equal(levels[0]!.career_qb, "levels\\nj\\nj_career.qb");
+    const leftOut = json.left_out as { what: string; reason: string }[];
+    // (Manhattan not converted; the story commands; the cutscenes)
+    assert.ok(leftOut.some((l) => l.what.includes("chapter 3") && l.what.includes("MANHATTAN")));
+    assert.ok(
+        leftOut.some((l) => l.what === "GoalManager_AdvanceStage (2 call sites)" && l.reason.includes("T1STORY")),
+    );
+    assert.ok(leftOut.some((l) => l.what === "PlayCutscene (4 statements)" && l.reason.includes("T1CUT")));
+});
