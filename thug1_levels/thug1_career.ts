@@ -557,6 +557,9 @@ export interface CareerLevel {
     // THUG1's story commands the career's scripts call (STORY_COMMANDS): -> call sites
     storyCalls: Map<string, number>;
     renameMap: Map<number, number>;
+    // (round T1STORY) THUG1's names the career's scripts reach that resolve to THUG2's definition of the same name
+    // (core script_port's shadowed): name -> script / global - the rule is THUG1's own wherever THUG1 defines a name
+    thug2Resolved: Map<string, "script" | "global">;
     report: string[];
 }
 
@@ -743,6 +746,9 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
             if (c !== undefined) count(storyCalls, c);
         }
     }
+    const thug2Resolved = new Map(
+        [...translator.shadowed].map(([n, kind]) => [names.get(n) ?? `0x${n.toString(16)}`, kind] as const),
+    );
     let bytes = 0;
     for (const code of out.values()) bytes += code.length;
     const worst = [...leftOut].sort((a, b) => b[1] - a[1]);
@@ -767,6 +773,13 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
                 .map(([k, v]) => `${k} x${v}`)
                 .join(", ")}`,
         );
+    if (thug2Resolved.size) {
+        const of = (kind: string): string[] => [...thug2Resolved].filter(([, k]) => k === kind).map(([n]) => n);
+        report.push(
+            `THUG1's names reached that resolve to THUG2's of the name: ${of("script").length} scripts, ` +
+                `${of("global").length} globals (careers JSON thug2_resolved)`,
+        );
+    }
     return {
         goalsScript,
         nodesName,
@@ -778,8 +791,29 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
         leftOut,
         storyCalls,
         renameMap: map,
+        thug2Resolved,
         report,
     };
+}
+
+// (round T1STORY) THUG1's names the career reaches that resolve to THUG2's (CareerLevel.thug2Resolved), over every
+// level: each name with its kind and the levels that reach it - the list a check of the rule (THUG1's own wherever
+// THUG1 defines a name; THUG2's only for the career's host list) reads
+export function thug2Resolved(levels: readonly ConvertedCareerLevel[]): {
+    count: number;
+    names: { name: string; kind: string; levels: string[] }[];
+} {
+    const by = new Map<string, { kind: string; levels: string[] }>();
+    for (const l of levels)
+        for (const [name, kind] of l.result.thug2Resolved ?? []) {
+            const have = by.get(name) ?? { kind, levels: [] };
+            have.levels.push(l.name);
+            by.set(name, have);
+        }
+    const names = [...by]
+        .sort(([a], [b]) => (a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0))
+        .map(([name, v]) => ({ name, kind: v.kind, levels: v.levels }));
+    return { count: names.length, names };
 }
 
 // --- careers/thug1.json -------------------------------------------------------------------------------------------
@@ -953,5 +987,6 @@ export function careerJson(
         ...(difficulty === null ? {} : { difficulty }),
         levels: careerLevels,
         left_out: leftOut,
+        thug2_resolved: thug2Resolved(levels),
     };
 }

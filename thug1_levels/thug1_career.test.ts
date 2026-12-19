@@ -19,6 +19,7 @@ import {
     STORY_EDITS,
     storyOf,
     storyOrder,
+    thug2Resolved,
 } from "./thug1_career.ts";
 
 const n = (text: string): Tok => nameTok(checksum(text), 0);
@@ -391,4 +392,28 @@ test("levelSelect: the level select's names and flags, not its devkit levels; fl
     const levels = json.levels as Record<string, unknown>[];
     assert.deepEqual(levels[0]!.unlock, { kind: "story", flag: "LEVEL_UNLOCKED_SE", open: false });
     assert.equal(levels[0]!.title, "Hotter Than Hell");
+});
+
+// (round T1STORY) THUG1's names that resolve to THUG2's, over the levels: each once, with the levels that reach it
+test("thug2Resolved: the names over every level", () => {
+    const level = (name: string, resolved: [string, "script" | "global"][]) => ({
+        code: name.toUpperCase(),
+        name,
+        thug1Load: 0,
+        load: `Load_${name}`,
+        title: name,
+        result: { thug2Resolved: new Map(resolved) } as unknown as CareerLevel,
+    });
+    const out = thug2Resolved([
+        level("nj", [
+            ["goal_start", "script"],
+            ["SKATER_GOAL", "global"],
+        ]),
+        level("ny", [["goal_start", "script"]]),
+    ]);
+    assert.equal(out.count, 2);
+    assert.deepEqual(out.names, [
+        { name: "goal_start", kind: "script", levels: ["nj", "ny"] },
+        { name: "SKATER_GOAL", kind: "global", levels: ["nj"] },
+    ]);
 });

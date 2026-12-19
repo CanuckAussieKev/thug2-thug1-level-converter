@@ -1630,7 +1630,8 @@ function writeCareer(qbPre: string, out: string, levels: readonly thug1Career.Co
     const goals = levels.reduce((a, l) => a + l.result.goals.length, 0);
     return [
         `career: careers/${thug1Career.CAREER_ID}.json - ${(json.levels as unknown[]).length} levels, ${goals} goals, ` +
-            `${(json.left_out as unknown[]).length} left_out entries`,
+            `${(json.left_out as unknown[]).length} left_out entries, ` +
+            `${(json.thug2_resolved as { count: number }).count} THUG1 names reached resolving to THUG2's`,
     ];
 }
 
