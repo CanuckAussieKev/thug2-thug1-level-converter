@@ -1636,13 +1636,39 @@ function writeCareer(qbPre: string, out: string, levels: readonly thug1Career.Co
         difficultyOf(qbPre),
     );
     fs.mkdirSync(path.join(out, "careers"), { recursive: true });
+    // (round SRCDEFS) THUG1's scripts beside the career, as the game has them (qb.pre's .qb files, flat): the content
+    // pipeline gives the career THUG1's own definition of every name its code reaches that THUG2 defines otherwise
+    // (career_definitions.ts - its source layer)
+    const staged = stageScripts(qbPre, path.join(out, "careers", SOURCE_SCRIPTS));
+    json.source_scripts = { scripts: SOURCE_SCRIPTS, source: "THUG1 Data\\pre\\qb.pre" };
     fs.writeFileSync(path.join(out, "careers", `${thug1Career.CAREER_ID}.json`), `${JSON.stringify(json, null, 2)}\n`);
     const goals = levels.reduce((a, l) => a + l.result.goals.length, 0);
     return [
         `career: careers/${thug1Career.CAREER_ID}.json - ${(json.levels as unknown[]).length} levels, ${goals} goals, ` +
             `${(json.left_out as unknown[]).length} left_out entries, ` +
-            `${(json.thug2_resolved as { count: number }).count} THUG1 names reached resolving to THUG2's`,
+            `${(json.thug2_resolved as { count: number }).count} THUG1 names reached resolving to THUG2's; ` +
+            `${staged} THUG1 script files staged in careers/${SOURCE_SCRIPTS}`,
     ];
+}
+
+// (round SRCDEFS) The careers folder's folder of THUG1's scripts.
+export const SOURCE_SCRIPTS = "thug1_scripts";
+
+// THUG1's script files (qb.pre's .qb, by their file names - qb.pre names each once) into `folder`, as they are. Returns
+// how many.
+export function stageScripts(qbPre: string, folder: string): number {
+    fs.rmSync(folder, { recursive: true, force: true });
+    fs.mkdirSync(folder, { recursive: true });
+    let count = 0;
+    const seen = new Set<string>();
+    for (const [name, data] of prx.entries(qbPre, (n) => n.toLowerCase().endsWith(".qb"))) {
+        const file = path.basename(name.replaceAll("\\", "/"));
+        if (seen.has(file.toLowerCase())) throw new Error(`qb.pre: two script files named ${file}`);
+        seen.add(file.toLowerCase());
+        fs.writeFileSync(path.join(folder, file), data);
+        count++;
+    }
+    return count;
 }
 
 // --- self-check -------------------------------------------------------------------------------------------------
