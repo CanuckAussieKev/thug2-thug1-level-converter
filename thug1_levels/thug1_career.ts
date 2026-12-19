@@ -376,10 +376,17 @@ export interface Story {
     level_chapter: Record<string, number>;
     total_goals: number;
     tables: Record<string, string>;
+    // (round T1STORY) the story's chapter menu - THUG1's pause menu VIEW GOALS (gamemenu.qb: `make_sprite_menu_item
+    // text="View Goals" id=menu_chapters pad_choose_script=create_chapter_menu`) and the chapter it shows
+    // (chapter_menu.qb's current_chapter, 1 the first), under their career names
+    menu?: { script: string; chapter: string };
     source: string;
 }
 
 const FINAL = checksum("final"); // (a stage's last goal: CHAPTER_GOALS' `final` flag)
+
+// (round T1STORY) THUG1's chapter menu: its script and the global of the chapter it shows (Story.menu)
+export const CHAPTER_MENU = { script: "create_chapter_menu", chapter: "current_chapter" };
 
 // The story's tables (chapter_info.qb) by name.
 export const STORY_TABLES = [
@@ -500,6 +507,7 @@ export function storyOf(
         level_chapter: levelChapter,
         total_goals: typeof total === "number" ? total : 0,
         tables: Object.fromEntries(STORY_TABLES.map((t) => [t, PREFIX + t])),
+        menu: { script: PREFIX + CHAPTER_MENU.script, chapter: PREFIX + CHAPTER_MENU.chapter },
         source: "scripts/game/menu/chapter_info.qb",
     };
 }

@@ -288,6 +288,7 @@ test("storyOf / storyOrder: chapter_info's tables as the career's story", () => 
     assert.deepEqual(first.stages[0]!.goals[1], { text: "Go", final: true });
     assert.equal(story.chapters[1]!.level, null); // (SPONSOR PICK: no level)
     assert.deepEqual(story.level_chapter, { nj: 0, ny: 2 });
+    assert.deepEqual(story.menu, { script: "thug1_create_chapter_menu", chapter: "thug1_current_chapter" }); // (round T1STORY)
     assert.equal(story.total_goals, 3);
     assert.equal(story.tables.CHAPTER_GOALS, "thug1_CHAPTER_GOALS");
     // the levels in the story's order, at their first chapter
