@@ -12,6 +12,7 @@ import {
     careerJson,
     goalIds,
     goalTypeOf,
+    levelSelect,
     renamedAt,
     renamedValue,
     STORY_EDITS,
@@ -252,4 +253,66 @@ test("careerJson: flow story, the levels by their chapters, the left-out counted
         leftOut.some((l) => l.what === "GoalManager_AdvanceStage (2 call sites)" && l.reason.includes("T1STORY")),
     );
     assert.ok(leftOut.some((l) => l.what === "PlayCutscene (4 statements)" && l.reason.includes("T1CUT")));
+});
+
+test("levelSelect: the level select's names and flags, not its devkit levels; flag levels after the story's", () => {
+    const list = [
+        S([
+            ["text", "Tampa"],
+            ["level", N("load_fl")],
+            ["flag", N("LEVEL_UNLOCKED_FL")],
+        ]),
+        S([
+            ["text", "Hotter Than Hell"],
+            ["level", N("load_se")],
+            ["flag", N("LEVEL_UNLOCKED_SE")],
+        ]),
+        S([
+            ["text", "TestLevel"],
+            ["level", N("load_TestLevel")],
+            ["flag", N("LEVEL_UNLOCKED_NJ")],
+            [null, N("DEVKIT_ONLY")],
+        ]),
+    ];
+    const flags = new Map(["LEVEL_UNLOCKED_FL", "LEVEL_UNLOCKED_SE"].map((f) => [checksum(f), f]));
+    const select = levelSelect(new Map([[checksum("level_select_menu_level_info"), list as never]]), flags);
+    assert.deepEqual(
+        select.map((l) => [l.text, l.flag]),
+        [
+            ["Tampa", "LEVEL_UNLOCKED_FL"],
+            ["Hotter Than Hell", "LEVEL_UNLOCKED_SE"],
+        ],
+    );
+    const story = storyOf(
+        storyGlobals() as Map<number, never>,
+        names,
+        new Map([[checksum("load_nj"), "nj"]]),
+        new Map(),
+    );
+    const result = {
+        goalsScript: "hh_career_goals",
+        nodesName: "hh_career_nodes",
+        goals: [],
+        leftOut: new Map(),
+        storyCalls: new Map(),
+    };
+    const json = careerJson(
+        [],
+        [
+            {
+                code: "SE",
+                name: "hh",
+                thug1Load: checksum("load_se"),
+                load: "Load_hh",
+                title: "Hotter Than Hell",
+                result: result as never,
+            },
+        ],
+        story,
+        [],
+        select.slice(1),
+    );
+    const levels = json.levels as Record<string, unknown>[];
+    assert.deepEqual(levels[0]!.unlock, { kind: "story", flag: "LEVEL_UNLOCKED_SE", open: false });
+    assert.equal(levels[0]!.title, "Hotter Than Hell");
 });

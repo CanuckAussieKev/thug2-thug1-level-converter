@@ -130,6 +130,7 @@ interface Args {
     // careerSource.careerFromSource), --no-career-source leaves that out
     noCareer: boolean;
     careerSource: boolean;
+    careerLevelNames: string | null; // (the source conversion's: the profile whose level names it keeps)
     argv: string[];
 }
 
@@ -191,6 +192,12 @@ export function netTriggersOff(
 // The compatibility profile's THUG1 data (thug2-thugpro-compat/profile.ts): "thugpro" (the default) or "none". thugproNew: false
 // leaves the profile's thugpro_new out (--no-thugpro-new); ownChanges: false switches our own changes that aren't
 // required off (--no-port-changes).
+function compatLevelNames(profile: ReturnType<typeof compat.load>): Map<string, string> {
+    return new Map(
+        Object.entries(profile.section("thug1_levels", "level_names")).map(([k, v]) => [k.toLowerCase(), String(v)]),
+    );
+}
+
 export function setCompat(name: string, thugproNew_ = true, ownChanges = true): void {
     const profile = compat.load(name);
     COMPAT.new = new Map();
@@ -204,9 +211,7 @@ export function setCompat(name: string, thugproNew_ = true, ownChanges = true): 
     COMPAT.portChanges = portChanges.load(ownChanges);
     COMPAT.goals = thugproGoals.goalSettings(profile.file("thug1_levels"));
     COMPAT.killZones = thugproKills.killSettings(profile.file("thug1_levels")).enabled;
-    COMPAT.levelNames = new Map(
-        Object.entries(profile.section("thug1_levels", "level_names")).map(([k, v]) => [k.toLowerCase(), String(v)]),
-    );
+    COMPAT.levelNames = compatLevelNames(profile);
     COMPAT.spawns = new Map(
         Object.entries(profile.section("thug1_levels", "spawns")).map(([k, v]) => [k.toLowerCase(), v as SpawnEdits]),
     );
@@ -1308,6 +1313,9 @@ export function cmdConvert(args: Args): void {
     if (!prePath(args, "qb.pre")) exitWith(`${args.thug1}: THUG1's Data\\pre not found`);
     const structs = levelStructs(args);
     setCompat(args.compat, !args.noThugproNew, !args.noPortChanges);
+    // (round THUG1CAREER) the career's source conversion (D-144) names its levels as the converted levels it is the
+    // career layer of (THUGPRO's hh for THUG1's SE): the folder and Load_ script are the level's identity, not its content
+    if (args.careerLevelNames !== null) COMPAT.levelNames = compatLevelNames(compat.load(args.careerLevelNames));
     for (const [id, what] of portChanges.IMPLEMENTED) {
         const e = COMPAT.portChanges.entries.get(id);
         if (e?.required) continue;
@@ -1395,6 +1403,21 @@ export function cmdConvert(args: Args): void {
     // (round THUG1CAREER) THUG1's story: the levels converted with their career (thug1_career.ts)
     const careerPre = port !== null && !args.noCareer ? prePath(args, "qb.pre")! : null;
     const careerLevels: thug1Career.ConvertedCareerLevel[] = [];
+    // (the levels THUG1's story names - chapter_info.qb CHAPTER_LEVELS - by their load scripts: only they get a career)
+    const storyLoads = new Set<number>();
+    const storySource =
+        careerPre !== null
+            ? thug1Career.careerSources(careerPre).find((s) => s.label === thug1Career.STORY_FILE)
+            : undefined;
+    const chapterLevels = storySource?.globals.get(qb.checksum("CHAPTER_LEVELS"));
+    for (const l of Array.isArray(chapterLevels) ? chapterLevels : []) {
+        const load = l instanceof Struct ? l.get("checksum") : undefined;
+        if (load instanceof Name) storyLoads.add(load.value);
+    }
+    // (and the level select's other levels - opened by their flags - with the names it gave every level)
+    const select = careerPre !== null ? selectLevels(careerPre) : [];
+    for (const l of select) storyLoads.add(l.load);
+    const selectTitle = new Map(select.map((l) => [l.load, l.text]));
     for (const requested of wanted) {
         const info = BY_CODE.get(requested.toLowerCase());
         if (!info) {
@@ -1430,7 +1453,7 @@ export function cmdConvert(args: Args): void {
             struct,
             null,
             tpNew,
-            careerPre,
+            loadOf(struct) !== null && storyLoads.has(loadOf(struct)!) ? careerPre : null,
         );
         const thug1Load = struct?.get("load_script");
         if (career !== null && thug1Load instanceof Name) {
@@ -1440,7 +1463,7 @@ export function cmdConvert(args: Args): void {
                 name,
                 thug1Load: thug1Load.value,
                 load: `Load_${name}`,
-                title: typeof structName === "string" ? structName : title(sign),
+                title: selectTitle.get(thug1Load.value) ?? (typeof structName === "string" ? structName : title(sign)),
                 result: career,
             });
         }
@@ -1530,12 +1553,13 @@ export function cmdConvert(args: Args): void {
     // (port decision D-144: in the career every level exactly as THUG1's - none of the profile's edits: the story's
     // levels converted again with --compat none and the difference made the career's layer - core
     // level_port/career_source.ts. Only the story's levels: another level's name may differ without the profile)
-    if (args.careerSource && careerPre !== null && careerLevels.length) {
+    const story = careerPre !== null ? storyLevels(careerPre, careerLevels) : [];
+    if (args.careerSource && story.length) {
         const positionals = new Set(args.levels.map((l) => l.toLowerCase()));
         const argv = args.argv.filter((a) => !positionals.has(a.toLowerCase()));
         careerSource.careerFromSource(
             fileURLToPath(import.meta.url),
-            [...argv, ...careerLevels.map((l) => l.code)],
+            [...argv, "--career-level-names", args.compat, ...story.map((l) => l.code)],
             out,
             report,
         );
@@ -1543,6 +1567,38 @@ export function cmdConvert(args: Args): void {
     print(report.join("\n"));
     print(`wrote ${out} (${manifest.levels.length} levels)`);
     print(staging.installHint(out));
+}
+
+// A THUG1 level structure's load script (Levels.qb load_script=Load_NJ), or null
+function loadOf(struct: Struct | undefined): number | null {
+    const load = struct?.get("load_script");
+    return load instanceof Name ? load.value : null;
+}
+
+// (round THUG1CAREER) THUG1's level select's levels (gamemenu.qb)
+function selectLevels(qbPre: string): thug1Career.SelectLevel[] {
+    const menu = thug1Career.careerSources(qbPre).find((s) => s.label === thug1Career.LEVEL_SELECT_FILE);
+    return menu === undefined ? [] : thug1Career.levelSelect(menu.globals, new Map(menu.names));
+}
+
+// (round THUG1CAREER) the converted levels the career plays: the story's (CHAPTER_LEVELS) in its order, then the level
+// select's others (opened by their flags)
+function storyLevels(
+    qbPre: string,
+    levels: readonly thug1Career.ConvertedCareerLevel[],
+): thug1Career.ConvertedCareerLevel[] {
+    const story = thug1Career.careerSources(qbPre).find((s) => s.label === thug1Career.STORY_FILE);
+    if (story === undefined) return [];
+    const byLoad = new Map(levels.map((l) => [l.thug1Load, l]));
+    const order = thug1Career.storyOrder(story.globals, new Map(levels.map((l) => [l.thug1Load, l.name])));
+    const loads = [...order.map(([load]) => load), ...flagLevels(qbPre, order).map((l) => l.load)];
+    return loads.flatMap((load) => byLoad.get(load) ?? []);
+}
+
+// The level select's levels the story doesn't name (chapter_info.qb CHAPTER_LEVELS), in the level select's order
+function flagLevels(qbPre: string, order: readonly [number, number][]): thug1Career.SelectLevel[] {
+    const inStory = new Set(order.map(([load]) => load));
+    return selectLevels(qbPre).filter((l) => !inStory.has(l.load));
 }
 
 // (round THUG1CAREER) careers/thug1.json: the story's levels in its order, the story from chapter_info.qb. Returns the
@@ -1555,7 +1611,13 @@ function writeCareer(qbPre: string, out: string, levels: readonly thug1Career.Co
     // (the story's completion scripts by their career names: renamed as the career's files are)
     const map = thug1Career.renames([story], names, 0, "");
     const order = thug1Career.storyOrder(story.globals, levelOf);
-    const json = thug1Career.careerJson(order, levels, thug1Career.storyOf(story.globals, names, levelOf, map));
+    const json = thug1Career.careerJson(
+        order,
+        levels,
+        thug1Career.storyOf(story.globals, names, levelOf, map),
+        [],
+        flagLevels(qbPre, order),
+    );
     fs.mkdirSync(path.join(out, "careers"), { recursive: true });
     fs.writeFileSync(path.join(out, "careers", `${thug1Career.CAREER_ID}.json`), `${JSON.stringify(json, null, 2)}\n`);
     const goals = levels.reduce((a, l) => a + l.result.goals.length, 0);
@@ -1720,6 +1782,7 @@ export function main(argv: readonly string[] = process.argv.slice(2)): number {
             // (round THUG1CAREER) no THUG1 story career; no D-144 source conversion for it
             "no-career": { kind: "flag" },
             "no-career-source": { kind: "flag" },
+            "career-level-names": { kind: "string" },
         },
         argv,
     );
@@ -1740,6 +1803,7 @@ export function main(argv: readonly string[] = process.argv.slice(2)): number {
         thug2Peds: parsed.flags.get("thug2-peds")!,
         noCareer: parsed.flags.get("no-career")!,
         careerSource: parsed.strings.get("compat") !== "none" && !parsed.flags.get("no-career-source"),
+        careerLevelNames: parsed.strings.get("career-level-names") ?? null,
         argv: [...argv],
     };
     if (!(compat.PROFILES as readonly string[]).includes(args.compat)) {

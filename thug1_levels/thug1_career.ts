@@ -30,6 +30,36 @@ export const PREFIX = "thug1_";
 export const CAREER_FILE =
     /^(goal_.*|chapter_info|chapter_menu|game_progress_menu|select_sponsor|mapguy|cutscene|cutscenemenu|minigame_.*)\.qb$/i;
 export const STORY_FILE = "chapter_info.qb";
+// THUG1's level select (gamemenu.qb level_select_menu_level_info): each level's name as the player saw it, and the
+// global flag that opens it - the story's levels open by their chapters, the others (Hotter Than Hell: the story's end,
+// chapter_info.qb HI_Endgame_show_messages_spawned; the classic levels: goal_oldskool.qb) by their flag
+export const LEVEL_SELECT_FILE = "gamemenu.qb";
+const LEVEL_SELECT = checksum("level_select_menu_level_info");
+const DEVKIT_ONLY = checksum("DEVKIT_ONLY");
+
+export interface SelectLevel {
+    load: number; // its load script (load_fl)
+    text: string; // "Tampa"
+    flag: string; // LEVEL_UNLOCKED_FL
+}
+
+export function levelSelect(
+    globals: ReadonlyMap<number, qb.QbValue>,
+    names: ReadonlyMap<number, string>,
+): SelectLevel[] {
+    const list = globals.get(LEVEL_SELECT);
+    const out: SelectLevel[] = [];
+    for (const l of Array.isArray(list) ? list : []) {
+        if (!(l instanceof Struct)) continue;
+        if (l.entries.some(([k, v]) => k === null && v instanceof Name && v.value === DEVKIT_ONLY)) continue;
+        const load = l.get("level");
+        const text = l.get("text");
+        const flag = l.get("flag");
+        if (!(load instanceof Name) || typeof text !== "string" || !(flag instanceof Name)) continue;
+        out.push({ load: load.value, text, flag: qb.nameText(flag.value, names) });
+    }
+    return out;
+}
 
 // THUG1's commands as the framework's (the decomp's src/game/skate/ported_career.h): its global flags are the career's
 // own flags by name (THUG1's numbers aren't THUG2's - global_flags.qb), its cash the career's.
@@ -77,6 +107,8 @@ export const CAREER_LEFT_OUT: ReadonlyMap<string, string> = new Map([
     ["UnlockLevel", "T1STORY"],
 ]);
 export const CAREER_LEFT_OUT_PREFIXES = ["CS_"];
+// (by name without regard to case: THUG1's scripts spell UnsetFlag / UnSetFlag both ways - one checksum)
+const LEFT_OUT_LOWER = new Map([...CAREER_LEFT_OUT].map(([k, v]) => [k.toLowerCase(), v]));
 
 // script_port's left-out commands the career keeps: the goals' own (freezing the skater for an intro, panels, cameras,
 // speech boxes, kills), THUG2's commands of the names THUG1's goal system calls; and THUG1's own of free skate's.
@@ -763,6 +795,7 @@ export function careerJson(
     levels: readonly ConvertedCareerLevel[],
     story: Story,
     leftOut: LeftOut[] = [],
+    flagLevels: readonly SelectLevel[] = [], // (the level select's levels the story doesn't name: opened by their flag)
 ): Record<string, unknown> {
     const byLoad = new Map(levels.map((l) => [l.thug1Load, l]));
     const careerLevels: Record<string, unknown>[] = [];
@@ -790,6 +823,22 @@ export function careerJson(
             career_nodes: l.result.nodesName,
         });
     }
+    for (const f of flagLevels) {
+        const l = byLoad.get(f.load);
+        if (l === undefined) continue;
+        careerLevels.push({
+            level: l.name,
+            load_script: l.load,
+            title: l.title,
+            goals_script: l.result.goalsScript,
+            goals: l.result.goals,
+            // (closed until THUG1's scripts set its flag - the career's flag of the name)
+            unlock: { kind: "story", flag: f.flag, open: false },
+            source: "scripts/game/menu/gamemenu.qb level_select_menu_level_info",
+            career_qb: `levels\\${l.name}\\${l.name}_career.qb`,
+            career_nodes: l.result.nodesName,
+        });
+    }
     // (what the career's scripts leave out for now, summed over the levels, with the round that brings it)
     const statements = new Map<string, number>();
     const calls = new Map<string, number>();
@@ -807,7 +856,8 @@ export function careerJson(
         leftOut.push({
             what: `${k} (${v} statements)`,
             reason:
-                CAREER_LEFT_OUT.get(k) ?? "left out by the translation (core script_port) - round T1GOALS audits it",
+                LEFT_OUT_LOWER.get(k.replace(/^left out: /, "").toLowerCase()) ??
+                "left out by the translation (core script_port) - round T1GOALS audits it",
             source: "the career's translated scripts",
         });
     return {
