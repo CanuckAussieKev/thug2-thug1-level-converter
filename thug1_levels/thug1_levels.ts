@@ -1601,6 +1601,12 @@ function flagLevels(qbPre: string, order: readonly [number, number][]): thug1Car
     return selectLevels(qbPre).filter((l) => !inStory.has(l.load));
 }
 
+// (round T1STORY) THUG1's new-story difficulty menu (skateshop.qb)
+function difficultyOf(qbPre: string): thug1Career.Difficulty | null {
+    const shop = thug1Career.careerSources(qbPre).find((s) => s.label === thug1Career.DIFFICULTY_FILE);
+    return shop === undefined ? null : thug1Career.difficultyOf(shop);
+}
+
 // (round THUG1CAREER) careers/thug1.json: the story's levels in its order, the story from chapter_info.qb. Returns the
 // report's lines.
 function writeCareer(qbPre: string, out: string, levels: readonly thug1Career.ConvertedCareerLevel[]): string[] {
@@ -1617,6 +1623,7 @@ function writeCareer(qbPre: string, out: string, levels: readonly thug1Career.Co
         thug1Career.storyOf(story.globals, names, levelOf, map),
         [],
         flagLevels(qbPre, order),
+        difficultyOf(qbPre),
     );
     fs.mkdirSync(path.join(out, "careers"), { recursive: true });
     fs.writeFileSync(path.join(out, "careers", `${thug1Career.CAREER_ID}.json`), `${JSON.stringify(json, null, 2)}\n`);

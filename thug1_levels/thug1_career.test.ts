@@ -10,6 +10,7 @@ import {
     CAREER_FILE,
     type CareerLevel,
     careerJson,
+    difficultyOf,
     goalIds,
     goalTypeOf,
     levelSelect,
@@ -62,7 +63,82 @@ test("renames: a script / global named, not a parameter's key nor a parameter; `
 test("STORY_EDITS: THUG1's global flags and cash as the framework's", () => {
     assert.equal(STORY_EDITS.get(checksum("SetGlobalFlag")), "PortedCareer_SetFlag");
     assert.equal(STORY_EDITS.get(checksum("GoalManager_SpendCash")), "PortedCareer_SpendCash");
-    assert.equal(STORY_EDITS.has(checksum("GoalManager_AdvanceStage")), false);
+    // (round T1STORY: THUG1's chapter / stage commands the story engine's; its difficulty / sponsor / team THUG2's)
+    assert.equal(STORY_EDITS.get(checksum("GoalManager_AdvanceStage")), "PortedCareer_AdvanceStage");
+    assert.equal(STORY_EDITS.get(checksum("GoalManager_GetCurrentChapterAndStage")), "PortedCareer_GetChapterAndStage");
+    assert.equal(STORY_EDITS.has(checksum("GoalManager_SetDifficultyLevel")), false);
+});
+
+test("difficultyOf: skateshop.qb's difficulty rows and TOO EASY's flags (outside the switch and the career's case)", () => {
+    const sq = (s: string): Tok => new Tok(0x1c, Buffer.from(`${s}\0`, "latin1"), 0);
+    const row = (text: string, dif: number, description: string): Tok[] => [
+        n("make_main_menu_item"),
+        OPEN,
+        n("text"),
+        EQ,
+        sq(text),
+        n("pad_choose_params"),
+        EQ,
+        OPEN,
+        n("new_menu_script"),
+        EQ,
+        n("set_career_difficulty"),
+        n("dif"),
+        EQ,
+        int(dif),
+        CLOSE,
+        CLOSE,
+        EOL,
+        n("SetScreenElementProps"),
+        OPEN,
+        n("params"),
+        EQ,
+        OPEN,
+        n("description"),
+        EQ,
+        str(description),
+        CLOSE,
+        CLOSE,
+        EOL,
+    ];
+    const flag = (name: string): Tok[] => [n("SetGlobalFlag"), n("flag"), EQ, n(name), EOL];
+    const source = {
+        names: new Map(["TOO_EASY", "TOO_EASY_STORY", "TOO_EASY_CAG"].map((f) => [checksum(f), f])),
+        scripts: new Map([
+            [checksum("create_career_difficulty_menu"), [...row("Too Easy", -1, "Easy"), ...row("Normal", 1, "Hard")]],
+            [
+                checksum("set_career_difficulty"),
+                [
+                    t(0x25),
+                    ...flag("TOO_EASY"),
+                    t(0x3c),
+                    n("GameMode"),
+                    EOL,
+                    t(0x3e),
+                    n("career"),
+                    EOL,
+                    ...flag("TOO_EASY_STORY"),
+                    t(0x3e),
+                    n("creategoals"),
+                    EOL,
+                    ...flag("TOO_EASY_CAG"),
+                    t(0x3d),
+                    EOL,
+                    t(0x26),
+                    ...flag("NOT_THIS"),
+                    t(0x28),
+                ],
+            ],
+        ]),
+    } as unknown as Parameters<typeof difficultyOf>[0];
+    assert.deepEqual(difficultyOf(source), {
+        rows: [
+            { text: "Too Easy", dif: -1, description: "Easy" },
+            { text: "Normal", dif: 1, description: "Hard" },
+        ],
+        too_easy_flags: ["TOO_EASY", "TOO_EASY_STORY"],
+        source: "scripts/game/menu/skateshop.qb create_career_difficulty_menu",
+    });
 });
 
 test("goal types and ids: the template's goal_type, a version added from the call", () => {
@@ -247,11 +323,10 @@ test("careerJson: flow story, the levels by their chapters, the left-out counted
     assert.deepEqual(levels[0]!.unlock, { kind: "story", chapter: 0, open: true });
     assert.equal(levels[0]!.career_qb, "levels\\nj\\nj_career.qb");
     const leftOut = json.left_out as { what: string; reason: string }[];
-    // (Manhattan not converted; the story commands; the cutscenes)
+    // (Manhattan not converted; the cutscenes)
     assert.ok(leftOut.some((l) => l.what.includes("chapter 3") && l.what.includes("MANHATTAN")));
-    assert.ok(
-        leftOut.some((l) => l.what === "GoalManager_AdvanceStage (2 call sites)" && l.reason.includes("T1STORY")),
-    );
+    // (round T1STORY: the story commands are the career's now - none left out)
+    assert.ok(!leftOut.some((l) => l.what.startsWith("GoalManager_AdvanceStage")));
     assert.ok(leftOut.some((l) => l.what === "PlayCutscene (4 statements)" && l.reason.includes("T1CUT")));
 });
 

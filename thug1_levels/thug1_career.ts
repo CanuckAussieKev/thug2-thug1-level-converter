@@ -70,20 +70,23 @@ export const STORY_EDITS: ReadonlyMap<number, string> = new Map([
     [checksum("GoalManager_AddCash"), "PortedCareer_AddCash"],
     [checksum("GoalManager_GetCash"), "PortedCareer_GetCash"],
     [checksum("GoalManager_SpendCash"), "PortedCareer_SpendCash"],
+    // (round T1STORY) THUG1's chapter / stage commands - THUG2's of these names do nothing (the decomp's
+    // command_table.cpp): the story engine's, THUG1's own (the decomp's game/skate/ported_career_story.h)
+    [checksum("GoalManager_GetCurrentChapterAndStage"), "PortedCareer_GetChapterAndStage"],
+    [checksum("GoalManager_SetCurrentChapterAndStage"), "PortedCareer_SetChapterAndStage"],
+    [checksum("GoalManager_SetGoalChaptersAndStages"), "PortedCareer_SetGoalChaptersAndStages"],
+    [checksum("GoalManager_AdvanceStage"), "PortedCareer_AdvanceStage"],
+    [checksum("GoalManager_RunLastStageScript"), "PortedCareer_RunLastStageScript"],
+    [checksum("GoalManager_RestartStage"), "PortedCareer_RestartStage"],
+    [checksum("GoalManager_GetActiveGoalId"), "PortedCareer_GetActiveGoalId"],
 ]);
 export const PROVIDED: readonly number[] = [...new Set(STORY_EDITS.values())].map(checksum);
 
-// THUG1's story commands the story engine (round T1STORY) gives the career: THUG2 has commands of these names that do
-// nothing (GoalManager_GetCurrentChapterAndStage... - the decomp's command_table.cpp) or are THUG2's own story's
-// (difficulty, sponsor, team). Kept as they are for now and counted (left_out), the career's commands then by this table.
+// THUG1's goal manager commands the career keeps under THUG2's names (round T1STORY): THUG2's do what THUG1's did - the
+// difficulty level by game mode, the sponsor, the team (THUG.exe 0x004EED20 / 0x004EECD0 and the team / sponsor
+// commands against the decomp's goal_manager_cfuncs3.cpp) - on the goal manager's state the career keeps as its own
+// (the decomp's ported_career.cpp Progress: THUG2's put aside while the career runs). Counted in the report.
 export const STORY_COMMANDS: readonly string[] = [
-    "GoalManager_GetCurrentChapterAndStage",
-    "GoalManager_SetCurrentChapterAndStage",
-    "GoalManager_SetGoalChaptersAndStages",
-    "GoalManager_AdvanceStage",
-    "GoalManager_RunLastStageScript",
-    "GoalManager_RestartStage",
-    "GoalManager_GetActiveGoalId",
     "GoalManager_SetDifficultyLevel",
     "GoalManager_GetDifficultyLevel",
     "GoalManager_SetSponsor",
@@ -751,7 +754,7 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
         );
     if (storyCalls.size)
         report.push(
-            `THUG1's story commands (round T1STORY): ${[...storyCalls]
+            `THUG1's goal manager commands under THUG2's names (the career's state): ${[...storyCalls]
                 .sort()
                 .map(([k, v]) => `${k} x${v}`)
                 .join(", ")}`,
@@ -788,6 +791,83 @@ export interface LeftOut {
     source: string;
 }
 
+// --- the difficulty --------------------------------------------------------------------------------------------
+
+// (round T1STORY) THUG1's new story asked for its difficulty first (skateshop.qb create_career_difficulty_menu, each
+// row `make_main_menu_item {text=.. pad_choose_params={new_menu_script=set_career_difficulty dif=<n>}}` and its focus
+// description; set_career_difficulty: dif -1 - TOO EASY - sets its flags - DIFFICULTY_MODE_TOO_EASY, and in the career
+// the story's own - and plays at level 0, every other row unsets them; then GoalManager_SetDifficultyLevel).
+export const DIFFICULTY_FILE = "skateshop.qb";
+export interface DifficultyRow {
+    text: string;
+    dif: number;
+    description: string;
+}
+export interface Difficulty {
+    rows: DifficultyRow[];
+    too_easy_flags: string[];
+    source: string;
+}
+const DIF = checksum("dif");
+const TEXT = checksum("text");
+const DESCRIPTION = checksum("description");
+const SET_GLOBAL_FLAG = checksum("SetGlobalFlag");
+const FLAG = checksum("flag");
+const CAREER_MODE = checksum("career");
+
+function textOf(tok: scriptPort.Tok | undefined): string | null {
+    if (tok === undefined || (tok.t !== STRING && tok.t !== 0x1c)) return null;
+    const end = tok.p.indexOf(0);
+    return tok.p.subarray(0, end < 0 ? tok.p.length : end).toString("latin1");
+}
+
+export function difficultyOf(source: scriptPort.Source): Difficulty | null {
+    const menu = source.scripts.get(checksum("create_career_difficulty_menu"));
+    const set = source.scripts.get(checksum("set_career_difficulty"));
+    if (menu === undefined || set === undefined) return null;
+    const rows: DifficultyRow[] = [];
+    let text: string | null = null;
+    menu.forEach((t, k) => {
+        const name = t.name();
+        if (name === null || menu[k + 1]?.t !== 0x07) return;
+        const value = menu[k + 2];
+        if (name === TEXT) text = textOf(value) ?? text;
+        else if (name === DIF && value?.t === 0x17 && text !== null) {
+            rows.push({ text, dif: value.p.readInt32LE(0), description: "" });
+            text = null;
+        } else if (name === DESCRIPTION && rows.length && rows[rows.length - 1]!.description === "")
+            rows[rows.length - 1]!.description = textOf(value) ?? "";
+    });
+    // (the flags of set_career_difficulty's first branch - dif = -1 -: outside its switch, or in its `case career`)
+    const flags: string[] = [];
+    let ifs = 0;
+    let inSwitch = false;
+    let caseName: number | null = null;
+    for (let k = 0; k < set.length; k++) {
+        const t = set[k]!;
+        if (t.t === 0x25) ifs++;
+        else if (t.t === 0x26 && ifs === 1) break;
+        else if (t.t === 0x28) ifs--;
+        else if (t.t === 0x3c) inSwitch = true;
+        else if (t.t === 0x3d) inSwitch = false;
+        else if (t.t === 0x3e) caseName = set[k + 1]?.name() ?? null;
+        else if (t.t === 0x3f) caseName = null;
+        else if (t.name() === SET_GLOBAL_FLAG && set[k + 1]?.name() === FLAG && set[k + 2]?.t === 0x07) {
+            const flag = set[k + 3]?.name();
+            if (flag != null && (!inSwitch || caseName === CAREER_MODE)) {
+                const flagName = source.names.get(flag);
+                if (flagName !== undefined) flags.push(flagName);
+            }
+        }
+    }
+    if (!rows.length) return null;
+    return {
+        rows,
+        too_easy_flags: flags,
+        source: `scripts/game/menu/${DIFFICULTY_FILE} create_career_difficulty_menu`,
+    };
+}
+
 // The careers JSON (the decomp's career framework + the story flow of round THUG1CAREER's record): the story levels in
 // their order, each open as the story reaches it (unlock `story`), the story itself.
 export function careerJson(
@@ -796,6 +876,7 @@ export function careerJson(
     story: Story,
     leftOut: LeftOut[] = [],
     flagLevels: readonly SelectLevel[] = [], // (the level select's levels the story doesn't name: opened by their flag)
+    difficulty: Difficulty | null = null, // (round T1STORY: the new story's difficulty menu)
 ): Record<string, unknown> {
     const byLoad = new Map(levels.map((l) => [l.thug1Load, l]));
     const careerLevels: Record<string, unknown>[] = [];
@@ -841,17 +922,7 @@ export function careerJson(
     }
     // (what the career's scripts leave out for now, summed over the levels, with the round that brings it)
     const statements = new Map<string, number>();
-    const calls = new Map<string, number>();
-    for (const l of levels) {
-        for (const [k, v] of l.result.leftOut) count(statements, k, v);
-        for (const [k, v] of l.result.storyCalls) count(calls, k, v);
-    }
-    for (const [k, v] of [...calls].sort())
-        leftOut.push({
-            what: `${k} (${v} call sites)`,
-            reason: "THUG2's command of the name runs (nothing, or THUG2's own story's) until the story engine gives the career THUG1's - round T1STORY",
-            source: "the career's translated scripts (thug1_career.ts STORY_COMMANDS)",
-        });
+    for (const l of levels) for (const [k, v] of l.result.leftOut) count(statements, k, v);
     for (const [k, v] of [...statements].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)))
         leftOut.push({
             what: `${k} (${v} statements)`,
@@ -871,6 +942,7 @@ export function careerJson(
         flow: "story",
         script_prefix: PREFIX,
         story,
+        ...(difficulty === null ? {} : { difficulty }),
         levels: careerLevels,
         left_out: leftOut,
     };
