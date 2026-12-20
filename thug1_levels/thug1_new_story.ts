@@ -20,7 +20,12 @@
 // ported_career_new_story_level), translated with the career's scripts (roots of every career level); the scripts they
 // reach (edit_skater.qb's, gameflow.qb's - FLOW_FILES) come along as the career's other scripts do. THUG1's
 // Create-a-Skater entry (launch_pre_cas_menu) is the career's (CAS_HOOK: the content pipeline's ported_career_story_cas,
-// whose Done goes on with `afterCas`).
+// whose Done goes on with `afterCas`, and which spawns what THUG1's create options menu - CAS_BEDROOM_scripts.qb
+// create_pre_cas_menu - spawned: `casSpawns`, set_cas_cam, the room's camera and the skater posed for the menu).
+// (round T1BEDROOM) Without them set_cas_cam (CAS_intro_cam, the skater's physics paused, SkateShopAI, the skater at
+// cas_player_restart off his board) never ran - the skater skated about the room under the menu, the camera wherever
+// Intro_01 left it. launch_pre_cas_menu stays the hook: THUG1's own would bring its Create-a-Deck branch
+// (create_deck_design_menu, THUG1's whole edit_skater menus), whose names are THUG2's start files' too.
 
 import { checksum } from "thug2-level-converter-core/level_port/qb.ts";
 import * as scriptPort from "thug2-level-converter-core/level_port/script_port.ts";
@@ -51,6 +56,7 @@ export interface NewStory {
     global: number; // the sequence's global (in_cinematic_sequence)
     cinematics: Cinematic[];
     afterCas: number | null; // the script the Create-a-Skater's Done goes on with (show_intro_2)
+    casSpawns: number[]; // (round T1BEDROOM) the scripts THUG1's create options menu spawns (set_cas_cam)
 }
 
 // Each `if` of a body: its index, the index after its condition's line, its else's and endif's indices.
@@ -145,6 +151,7 @@ export function newStoryOf(
     if (global === null) return null;
     // (after the Create-a-Skater: its Done's new_menu_script in a branch of the sequence)
     let afterCas: number | null = null;
+    const casSpawns: number[] = [];
     const pre = casScripts?.scripts.get(checksum("create_pre_cas_menu"));
     if (pre !== undefined)
         for (const b of ifBlocks(pre)) {
@@ -155,7 +162,15 @@ export function newStoryOf(
                 break;
             }
         }
-    return { start, global, cinematics, afterCas };
+    // (round T1BEDROOM: what the menu spawns - `spawnscript <name>` - spawned by the career's menu each time it opens)
+    if (pre !== undefined) {
+        const spawn = checksum("spawnscript");
+        pre.forEach((t, k) => {
+            const s = t.name() === spawn ? pre[k + 1]?.name() : null;
+            if (s != null && !casSpawns.includes(s)) casSpawns.push(s);
+        });
+    }
+    return { start, global, cinematics, afterCas, casSpawns };
 }
 
 // The cinematics as a source of their own (translated with the career's scripts).

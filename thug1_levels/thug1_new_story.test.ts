@@ -67,6 +67,7 @@ const CAS = source("level", {
         ...test1("seq"),
         ...[n("item"), n("new_menu_script"), EQ, n("show_intro_2"), EOL],
         ...[ELSE, EOL, n("item"), n("new_menu_script"), EQ, n("elsewhere"), EOL, ENDIF, EOL],
+        ...[n("spawnscript"), n("set_cas_cam"), n("params"), EQ, t(0x03), t(0x04), EOL],
     ],
 });
 const NAMES = new Map([...["load_cas", "load_nj", "seq"].map((s) => [checksum(s), s] as const)]);
@@ -90,8 +91,11 @@ test("newStoryOf: the start level, the sequence's global, a cinematic per level'
     assert.equal(nj.filter((x) => x.t === 0x25).length, 1);
     assert.ok(!nj.some((x) => x.name() === checksum("other")));
     assert.ok(nj.some((x) => x.name() === checksum("PlayCutscene")));
-    // (no CAS script: no script after it)
+    // (round T1BEDROOM: what the create options menu spawns - set_cas_cam, the room's camera and the posed skater)
+    assert.deepEqual(story.casSpawns, [checksum("set_cas_cam")]);
+    // (no CAS script: no script after it, nothing spawned)
     assert.equal(newStoryOf(SHARED, null, NAMES)?.afterCas, null);
+    assert.deepEqual(newStoryOf(SHARED, null, NAMES)?.casSpawns, []);
     // (no start in set_career_difficulty: no new story)
     assert.equal(newStoryOf([SHARED[1]!], CAS, NAMES), null);
 });

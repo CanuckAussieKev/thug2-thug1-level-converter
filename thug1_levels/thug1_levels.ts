@@ -1509,6 +1509,7 @@ export function cmdConvert(args: Args): void {
                 load: `Load_${name}`,
                 title: selectTitle.get(thug1Load.value) ?? (typeof structName === "string" ? structName : title(sign)),
                 result: career,
+                frontEnd: struct?.get("frontend_level") === 1, // (round T1BEDROOM)
             });
         }
         // (TPN-THUG1-4: THUGPRO's host-toggled level files, as they are - and named by the level structure's
