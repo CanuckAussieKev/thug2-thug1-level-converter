@@ -17,6 +17,10 @@
       "types": "./thug1_levels/driving.ts",
       "default": "./thug1_levels/driving.js"
     },
+    "./thug1_levels/thug1_cas.ts": {
+      "types": "./thug1_levels/thug1_cas.ts",
+      "default": "./thug1_levels/thug1_cas.js"
+    },
     "./package.json": "./package.json"
   },
   "commands": [

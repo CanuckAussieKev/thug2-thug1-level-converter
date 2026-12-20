@@ -25,6 +25,7 @@ Each pinned to a tagged commit in package.json (`git+https://git@github.com/...#
 What other repositories may import - package.json's `exports`, nothing else (`import ... from "thug2-thug1-level-converter/thug1_levels/driving.ts"`):
 
 - `thug1_levels/driving.ts` - the THUG2 forms of THUG1's driving scripts (PC-THUG1-22): the content pipeline re-applies them to Anteara Mod's copy of car_scripts.qb.
+- `thug1_levels/thug1_cas.ts` - THUG1's Create-a-Skater files read from the user's install (`Thug1CasFiles`: the skater parts' models as THUG2's skins on THPS5_human, the textures the part lists swap in, THPS5_human's skeleton, a level's script file): the content pipeline's THUG1 career Create-a-Skater.
 
 Commands (package.json's `commands`: the tools with a command line - importing a module never runs one): `thug1_campaign/script_gap.ts`, `thug1_campaign/thug1_sizes.ts`, `thug1_levels/migrate_layouts.ts`, `thug1_levels/thug1_levels.ts`, `thug1_levels/thugpro_compare.ts`.
 
