@@ -316,7 +316,7 @@ test("careerJson: flow story, the levels by their chapters, the left-out counted
         goalsScript: "nj_career_goals",
         nodesName: "nj_career_nodes",
         goals: ["nj_goal_collect"],
-        leftOut: new Map([["PlayCutscene", 4]]),
+        leftOut: new Map([["PlayMovie_ChapterMovie", 4]]),
         storyCalls: new Map([["GoalManager_AdvanceStage", 2]]),
     } as unknown as CareerLevel;
     const json = careerJson(
@@ -338,7 +338,7 @@ test("careerJson: flow story, the levels by their chapters, the left-out counted
     assert.ok(leftOut.some((l) => l.what.includes("chapter 3") && l.what.includes("MANHATTAN")));
     // (round T1STORY: the story commands are the career's now - none left out)
     assert.ok(!leftOut.some((l) => l.what.startsWith("GoalManager_AdvanceStage")));
-    assert.ok(leftOut.some((l) => l.what === "PlayCutscene (4 statements)" && l.reason.includes("T1CUT")));
+    assert.ok(leftOut.some((l) => l.what === "PlayMovie_ChapterMovie (4 statements)" && l.reason.includes("T1CUT")));
 });
 
 test("levelSelect: the level select's names and flags, not its devkit levels; flag levels after the story's", () => {
