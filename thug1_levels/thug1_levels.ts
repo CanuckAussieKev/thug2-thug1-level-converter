@@ -54,6 +54,7 @@ import * as thug1 from "./thug1.ts";
 import * as thug1Cameras from "./thug1_cameras.ts";
 import * as thug1Career from "./thug1_career.ts";
 import * as thug1Cutscenes from "./thug1_cutscenes.ts";
+import * as thug1NewStory from "./thug1_new_story.ts";
 import * as thug1Port from "./thug1_port.ts";
 import { Thug1Sounds } from "./thug1_sounds.ts";
 import { type Side, type SpawnEdits, thugproSide } from "./thugpro_edits.ts";
@@ -85,7 +86,7 @@ export const LEVELS: readonly LevelInfo[] = [
     ["SC2",           "SCHOOL II",              "Southern California, USA (THPS2)", "sign_school",  54, true],
     ["NJ_Skateshop",  "NJ SKATE SHOP",          "New Jersey, USA",               "sign_training",    55, true],
     ["skateshop",     "SKATE SHOP",             "THUG1's front end skate shop (THPS4's)", "sign_training", 56, false],
-    ["CAS_BEDROOM",   "BEDROOM",                "Create-a-skater bedroom",       "sign_training",    57, false],
+    ["CAS_BEDROOM",   "BEDROOM",                "Create-a-skater bedroom",       "sign_training",    57, true],
     ["TestLevel",     "TEST LEVEL",             "The developers' test level",    "sign_training",    58, false],
 ];
 export const BY_CODE: ReadonlyMap<string, LevelInfo> = new Map(LEVELS.map((info) => [info[0].toLowerCase(), info]));
@@ -1267,6 +1268,7 @@ export function convertLevelNodes(
             loads: careerLoads,
             thug2Cutscenes: careerCuts?.thug2 ?? new Set(),
             cutsceneCallees: careerCuts?.callees ?? new Set(),
+            newStory: careerCuts?.newStory ?? null,
         });
         if (career !== null) {
             const careerPath = path.join(outDir, `${name}_career.qb`);
@@ -1453,6 +1455,11 @@ export function cmdConvert(args: Args): void {
     // scripts the cutscenes' own call
     const careerCuts =
         careerPre !== null && port !== null ? convertCutscenes(args, port, careerPre, careerLoads, out, report) : null;
+    // (round T1CUT2) THUG1's new story's start (thug1_new_story.ts): its start level - the CAS room - gets a career
+    if (careerCuts !== null && careerPre !== null) {
+        careerCuts.newStory = newStoryOf(args, careerPre, structs);
+        if (careerCuts.newStory !== null) storyLoads.add(careerCuts.newStory.start);
+    }
     for (const requested of wanted) {
         const info = BY_CODE.get(requested.toLowerCase());
         if (!info) {
@@ -1570,7 +1577,7 @@ export function cmdConvert(args: Args): void {
         manifest.levels.push(entry);
     }
     portedLevels.writeManifest(path.join(out, portedLevels.MANIFEST), manifest);
-    if (careerPre !== null) report.push(...writeCareer(careerPre, out, careerLevels));
+    if (careerPre !== null) report.push(...writeCareer(careerPre, out, careerLevels, careerCuts?.newStory ?? null));
     if (port?.peds) {
         // (THUG1's own people the levels use: their models, animations and the profile / CAS additions - peds.json)
         report.push(port.peds.write(out));
@@ -1610,6 +1617,29 @@ export function cmdConvert(args: Args): void {
 export interface CareerCutscenes {
     thug2: ReadonlySet<string>; // THUG2's own cutscenes' names (lower case)
     callees: ReadonlySet<number>; // the career's scripts the cutscenes' scripts call
+    newStory?: thug1NewStory.NewStory | null; // (round T1CUT2) the new story's start - its cinematics play cutscenes
+}
+
+// (round T1CUT2) THUG1's new story's start from its scripts and its start level's (the CAS room's create_pre_cas_menu).
+function newStoryOf(
+    args: Args,
+    careerPre: string,
+    structs: ReadonlyMap<string, Struct>,
+): thug1NewStory.NewStory | null {
+    const shared = thug1Career.careerSources(careerPre);
+    const names = new Map<number, string>();
+    for (const s of shared) for (const [k, v] of s.names) if (!names.has(k)) names.set(k, v);
+    const first = thug1NewStory.newStoryOf(shared, null, names);
+    if (first === null) return null;
+    // (the start level's own script file: its CAS menu - the level of the start's load script)
+    const code = LEVELS.map(([c]) => c).find((c) => loadOf(structs.get(c.toLowerCase())) === first.start);
+    if (code === undefined) return first;
+    const file = [...levelFiles(args, code)].find(([n]) => n.endsWith("_scripts.qb"))?.[1];
+    return thug1NewStory.newStoryOf(
+        shared,
+        file === undefined ? null : new scriptPort.Source(file, thug1Port.LEVEL, true),
+        names,
+    );
 }
 
 // THUG1's cutscenes converted (thug1_cutscenes.ts) into <out>\cutscenes, their script files translated
@@ -1636,6 +1666,11 @@ export function convertCutscenes(
     const leftOut = new Map<string, number>();
     let written = 0;
     let empty = 0;
+    // (round T1CUT2: their music - thug1_cutscenes.ts cutsceneStreams)
+    const thug1Music = path.join(path.dirname(dir), "streams", "music");
+    const thug2Music = path.join(args.thug2, "Data", "streams", "music");
+    let streams = 0;
+    const clashes: string[] = [];
     for (const file of fs.readdirSync(dir).sort()) {
         if (!/\.cut$/i.test(file)) continue;
         const data = fs.readFileSync(path.join(dir, file));
@@ -1653,6 +1688,7 @@ export function convertCutscenes(
                 const t = thug1Career.cutsceneQb(qbData, port, thug1Career.careerSources(careerPre), new Map(), loads);
                 for (const c of t.callees) callees.add(c);
                 for (const [k, v] of t.leftOut) leftOut.set(k, (leftOut.get(k) ?? 0) + v);
+                for (const [k, v] of t.people) totals.set(k, (totals.get(k) ?? 0) + v);
                 // (no globals: the scripts alone - a compiled file is its tokens and a 0x00 end)
                 if (!t.globalsText.trim())
                     return { qb: scriptPort.appendScripts(Buffer.from([0]), t.scripts, t.names), report: [] };
@@ -1672,7 +1708,19 @@ export function convertCutscenes(
         fs.mkdirSync(path.dirname(target), { recursive: true });
         fs.writeFileSync(target, r.bundle);
         written++;
+        const music = thug1Cutscenes.cutsceneStreams(cut, thug1Music, thug2Music);
+        for (const m of music.streams) {
+            const to = path.join(out, ...m.to.split("\\"));
+            fs.mkdirSync(path.dirname(to), { recursive: true });
+            fs.copyFileSync(m.from, to);
+            streams++;
+        }
+        clashes.push(...music.clashes);
     }
+    report.push(
+        `cutscenes: ${streams} music streams (streams\\music)` +
+            (clashes.length ? `; THUG2's own stream of the name kept, THUG1's left out: ${clashes.join(", ")}` : ""),
+    );
     report.push(
         `cutscenes: ${written} converted (${empty} of THUG1's files empty); ${[...totals].map(([k, v]) => `${k} ${v}`).join(", ")}; ` +
             `career scripts they call: ${callees.size}; left out of their scripts: ${[...leftOut].map(([k, v]) => `${k} x${v}`).join(", ") || "nothing"}`,
@@ -1720,7 +1768,12 @@ function difficultyOf(qbPre: string): thug1Career.Difficulty | null {
 
 // (round THUG1CAREER) careers/thug1.json: the story's levels in its order, the story from chapter_info.qb. Returns the
 // report's lines.
-function writeCareer(qbPre: string, out: string, levels: readonly thug1Career.ConvertedCareerLevel[]): string[] {
+function writeCareer(
+    qbPre: string,
+    out: string,
+    levels: readonly thug1Career.ConvertedCareerLevel[],
+    newStory: thug1NewStory.NewStory | null = null,
+): string[] {
     const story = thug1Career.careerSources(qbPre).find((s) => s.label === thug1Career.STORY_FILE);
     if (story === undefined) return [`career: no ${thug1Career.STORY_FILE} in qb.pre - careers/thug1.json not written`];
     const levelOf = new Map(levels.map((l) => [l.thug1Load, l.name]));
@@ -1735,6 +1788,8 @@ function writeCareer(qbPre: string, out: string, levels: readonly thug1Career.Co
         [],
         flagLevels(qbPre, order),
         difficultyOf(qbPre),
+        newStory,
+        newStoryNames(qbPre),
     );
     fs.mkdirSync(path.join(out, "careers"), { recursive: true });
     // (round SRCDEFS) THUG1's scripts beside the career, as the game has them (qb.pre's .qb files, flat): the content
@@ -1750,6 +1805,13 @@ function writeCareer(qbPre: string, out: string, levels: readonly thug1Career.Co
             `${(json.thug2_resolved as { count: number }).count} THUG1 names reached resolving to THUG2's; ` +
             `${staged} THUG1 script files staged in careers/${SOURCE_SCRIPTS}`,
     ];
+}
+
+// (round T1CUT2) THUG1's script files' names (the new story's global and scripts by name)
+function newStoryNames(qbPre: string): Map<number, string> {
+    const names = new Map<number, string>();
+    for (const s of thug1Career.careerSources(qbPre)) for (const [k, v] of s.names) if (!names.has(k)) names.set(k, v);
+    return names;
 }
 
 // (round SRCDEFS) The careers folder's folder of THUG1's scripts.

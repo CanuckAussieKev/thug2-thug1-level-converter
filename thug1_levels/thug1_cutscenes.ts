@@ -79,6 +79,8 @@ export const TYPE = {
 export const KEEP_SKELETON_BIT = 1 << 29;
 // THUG1's stand-ins for the player (THUG.exe 0x00508340: an object of these models plays as the skater itself)
 const STAND_INS = new Set([checksum("Skater"), checksum("Player")]);
+// Whether an object of the objects table plays as the skater (its model is a stand-in's).
+export const isStandIn = (o: CutObject): boolean => STAND_INS.has(o.model);
 const ANIM_TABLE_KEYS = 0x800000;
 
 export interface Entry {
@@ -316,4 +318,39 @@ export function convertCutscene(data: Buffer, options: ConvertOptions): Converte
     const bundle = writeBundle([...skeletonEntries, ...converted]);
     count(counts, "skeletons brought", skeletonEntries.length);
     return { bundle, counts, report };
+}
+
+// (round T1CUT2) A cutscene's music: both games stream `<cutscene>_<the skater's model name>`, else `<cutscene>`, from
+// Data\streams\music\<checksum>.bik (THUG2: 0x00463BA0's names and the cutscene player's stream, the decomp's
+// src/engine/objects/cutscene_play.cpp). The custom skater's model names differ: THUG1's streams are
+// <cutscene>_male / _female (its Data\streams\music: 82 such of its 43 cutscenes, none by a pro's name), THUG2's engine
+// asks for _Male1 / _Female1 (0x00647900 / 0x006478F8). Each THUG1 stream goes where THUG2's engine asks for it.
+export const SKATER_MODEL_NAMES: ReadonlyMap<string, string> = new Map([
+    ["", ""],
+    ["_male", "_Male1"],
+    ["_female", "_Female1"],
+]);
+export interface CutsceneStream {
+    from: string; // THUG1's file (its Data\streams\music\<checksum>.bik)
+    to: string; // the staging's streams\music\<checksum>.bik
+    name: string; // THUG2's stream name
+}
+export function cutsceneStreams(
+    cut: string,
+    thug1Music: string, // THUG1's Data\streams\music
+    thug2Music: string, // THUG2's Data\streams\music: its own streams stay its own
+): { streams: CutsceneStream[]; clashes: string[] } {
+    const streams: CutsceneStream[] = [];
+    const clashes: string[] = [];
+    for (const [thug1, thug2] of SKATER_MODEL_NAMES) {
+        const from = path.join(thug1Music, `${hex8(checksum(`${cut}${thug1}`)).toLowerCase()}.bik`);
+        if (!fs.existsSync(from)) continue;
+        const file = `${hex8(checksum(`${cut}${thug2}`)).toLowerCase()}.bik`; // (the games' own spelling)
+        if (fs.existsSync(path.join(thug2Music, file))) {
+            clashes.push(`${cut}${thug2}`);
+            continue;
+        }
+        streams.push({ from, to: `streams\\music\\${file}`, name: `${cut}${thug2}` });
+    }
+    return { streams, clashes };
 }

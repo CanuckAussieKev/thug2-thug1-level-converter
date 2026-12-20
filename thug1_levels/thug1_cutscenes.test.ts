@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 import { test } from "node:test";
 import { checksum } from "thug2-level-converter-core/level_port/qb.ts";
 import * as cuts from "./thug1_cutscenes.ts";
@@ -51,4 +54,34 @@ test("a cutscene name THUG2 has goes to the THUG1 folder", () => {
     const thug2 = new Set(["test"]);
     assert.equal(cuts.cutscenePath("Test", thug2), "cutscenes\\thug1\\Test.cut");
     assert.equal(cuts.cutscenePath("Intro_01", thug2), "cutscenes\\Intro_01.cut");
+});
+
+test("cutsceneStreams (round T1CUT2): THUG1's _male / _female streams go where THUG2's engine asks - _Male1 / _Female1; THUG2's own kept", () => {
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), "t1cutstreams"));
+    try {
+        const thug1 = path.join(work, "thug1");
+        const thug2 = path.join(work, "thug2");
+        fs.mkdirSync(thug1);
+        fs.mkdirSync(thug2);
+        const file = (dir: string, name: string): void =>
+            fs.writeFileSync(path.join(dir, `${checksum(name).toString(16).padStart(8, "0")}.bik`), name);
+        file(thug1, "Intro_01_male");
+        file(thug1, "Intro_01_female");
+        file(thug1, "Other");
+        file(thug2, "Other");
+        const r = cuts.cutsceneStreams("Intro_01", thug1, thug2);
+        assert.deepEqual(
+            r.streams.map((s) => [s.name, s.to]),
+            [
+                ["Intro_01_Male1", `streams\\music\\${checksum("Intro_01_Male1").toString(16).padStart(8, "0")}.bik`],
+                [
+                    "Intro_01_Female1",
+                    `streams\\music\\${checksum("Intro_01_Female1").toString(16).padStart(8, "0")}.bik`,
+                ],
+            ],
+        );
+        assert.deepEqual(cuts.cutsceneStreams("Other", thug1, thug2), { streams: [], clashes: ["Other"] });
+    } finally {
+        fs.rmSync(work, { recursive: true, force: true });
+    }
 });

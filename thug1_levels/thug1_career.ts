@@ -20,6 +20,7 @@ import * as qb from "thug2-level-converter-core/level_port/qb.ts";
 import { checksum, Name, Struct } from "thug2-level-converter-core/level_port/qb.ts";
 import * as scriptPort from "thug2-level-converter-core/level_port/script_port.ts";
 import * as thug1Cutscenes from "./thug1_cutscenes.ts";
+import * as thug1NewStory from "./thug1_new_story.ts";
 import * as thug1Port from "./thug1_port.ts";
 
 export const CAREER_ID = "thug1";
@@ -101,6 +102,11 @@ export const STORY_COMMANDS: readonly string[] = [
 // THUG1's commands left out of the career for now, each with the round that brings it.
 export const CAREER_LEFT_OUT: ReadonlyMap<string, string> = new Map([
     ["PlayMovie_ChapterMovie", "T1CUT"],
+    // (round T1CUT2) THUG1's new story switched game modes around its start (skateshop.qb story_options_change_level:
+    // free skate in the CAS room; edit_skater.qb end_intro_2: career for New Jersey); the career is one mode, its own,
+    // throughout - its start level has no goals, as THUG1's free skate there had none
+    ["SetGameType", "the ported career's own mode throughout (round T1CUT2)"],
+    ["SetCurrentGameType", "the ported career's own mode throughout (round T1CUT2)"],
     // (THUG1's level flags are its own numbers - FLAG_NY_JPIN_INSIDE_BOT read far outside THUG2's flag bits and crashed
     // Manhattan: thug1_port.ts LEFT_OUT)
     ["SetFlag", "T1STORY (THUG1's level flags as the career's)"],
@@ -590,6 +596,10 @@ export interface CareerInput {
     // (round T1CUT) the career's scripts THUG1's cutscenes' own scripts call (cutsceneQb callees): brought in every
     // career level, where the cutscenes play
     cutsceneCallees?: ReadonlySet<number>;
+    // (round T1CUT2) THUG1's new story's start (thug1_new_story.ts): its cinematics and the script after its
+    // Create-a-Skater, brought in every career level (the story's start level - a level without goals, THUG1's CAS room -
+    // is one); THUG1's Create-a-Skater entry the career's (CAS_HOOK)
+    newStory?: thug1NewStory.NewStory | null;
 }
 
 export interface CareerLevel {
@@ -674,16 +684,25 @@ export function valueScripts(
     return found;
 }
 
+const loadValue = (struct: Struct | undefined): number | null => {
+    const v = struct?.get("load_script");
+    return v instanceof Name ? v.value : null;
+};
+
 export function careerLevel(input: CareerInput): CareerLevel | null {
     const { port, array, struct, level } = input;
+    // (round T1CUT2: a level without goals - the new story's start level, THUG1's CAS room - has a career too: the
+    // new story's scripts, no goals)
     const goalsValue = struct?.get("goals_script");
-    if (!(goalsValue instanceof Name)) return null;
+    if (!(goalsValue instanceof Name) && !(input.newStory && loadValue(struct) === input.newStory.start)) return null;
+    const goalsThug1 = goalsValue instanceof Name ? goalsValue.value : 0;
     const names = new Map(input.names);
     const goalsScript = `${level}_career_goals`;
     const nodesName = `${level}_career_nodes`;
     const report: string[] = [];
     const levelSources = input.levelFiles.map((d) => new scriptPort.Source(d, thug1Port.LEVEL, true));
     const sources = [...input.shared, ...levelSources];
+    if (input.newStory) sources.push(thug1NewStory.cinematicSource(input.newStory, names));
     for (const s of sources) for (const [k, v] of s.names) if (!names.has(k)) names.set(k, v);
     // (the goals, from the sources as THUG1 names them)
     const templates = new Map<number, [string, boolean]>();
@@ -696,8 +715,14 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
     }
     const levelBodies = new Map<number, readonly scriptPort.Tok[]>();
     for (const s of levelSources) for (const [k, v] of s.scripts) levelBodies.set(k, v);
-    const goals = goalIds(goalsValue.value, levelBodies, templates, level);
-    const map = renames(sources, names, goalsValue.value, goalsScript);
+    const goals = goalsThug1 ? goalIds(goalsThug1, levelBodies, templates, level) : [];
+    const map = renames(sources, names, goalsThug1, goalsThug1 ? goalsScript : "");
+    // (round T1CUT2) THUG1's Create-a-Skater entry: the career's (thug1_new_story.ts CAS_HOOK)
+    if (input.newStory) {
+        const [from, to] = thug1NewStory.CAS_HOOK;
+        names.set(checksum(to), to);
+        map.set(checksum(from), checksum(to));
+    }
     for (const [thug1, load] of input.loads ?? []) {
         const value = checksum(load);
         names.set(value, load);
@@ -768,19 +793,28 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
     // Eric's skate parts could not be picked up.
     const anyObject = anyObjectComponents(objects.values());
     const translatable = (label: string): boolean =>
-        label === thug1Port.LEVEL || thug1Port.SHARED_SOURCES.includes(label) || CAREER_FILE.test(label);
+        label === thug1Port.LEVEL ||
+        thug1Port.SHARED_SOURCES.includes(label) ||
+        CAREER_FILE.test(label) ||
+        // (round T1CUT2: the new story's start - its cinematics and THUG1's flow files they reach)
+        (input.newStory != null && (label === thug1NewStory.LABEL || thug1NewStory.FLOW_FILES.includes(label)));
     const provided = new Set([
         ...input.levelScripts,
         ...[...(input.loads?.values() ?? [])].map(checksum), // (the levels' load scripts: the overlay's Levels.qb)
         ...PROVIDED,
         ...["LoadTerrain", "LoadAllParticleTextures", "load_level_anims"].map(checksum),
+        ...(input.newStory ? [checksum(thug1NewStory.CAS_HOOK[1])] : []),
     ]);
-    const roots: [number, scriptPort.Context][] = [[checksum(goalsScript), scriptPort.NONE]];
+    const roots: [number, scriptPort.Context][] = goalsThug1 ? [[checksum(goalsScript), scriptPort.NONE]] : [];
     for (const [, n] of made) {
         const script = n.get("TriggerScript");
         if (script instanceof Name) roots.push([script.value, thug1Port.runsBy(n, names)]);
     }
     for (const c of input.cutsceneCallees ?? []) roots.push([c, scriptPort.ANY_OBJECT]);
+    if (input.newStory) {
+        for (const c of input.newStory.cinematics) roots.push([checksum(c.script), scriptPort.SKATER]);
+        if (input.newStory.afterCas !== null) roots.push([input.newStory.afterCas, scriptPort.NONE]);
+    }
     const rootSet = new Set(roots.map(([r]) => r));
     const nodeNames = new Set([...levelNames, ...careerNames]);
     let tr: thug1Port.Thug1Translator | null = null;
@@ -1052,6 +1086,8 @@ export function careerJson(
     leftOut: LeftOut[] = [],
     flagLevels: readonly SelectLevel[] = [], // (the level select's levels the story doesn't name: opened by their flag)
     difficulty: Difficulty | null = null, // (round T1STORY: the new story's difficulty menu)
+    newStory: thug1NewStory.NewStory | null = null, // (round T1CUT2: the new story's start)
+    names: ReadonlyMap<number, string> = new Map(),
 ): Record<string, unknown> {
     const byLoad = new Map(levels.map((l) => [l.thug1Load, l]));
     const careerLevels: Record<string, unknown>[] = [];
@@ -1095,6 +1131,43 @@ export function careerJson(
             career_nodes: l.result.nodesName,
         });
     }
+    // (round T1CUT2) the new story's start: its level (THUG1's CAS room - a career level of no goals, not in the
+    // career's level list: THUG1's level select never had it), its cinematics by the levels converted, the script after
+    // its Create-a-Skater
+    let start: Record<string, unknown> | null = null;
+    const startLevel = newStory === null ? undefined : byLoad.get(newStory.start);
+    if (newStory !== null && startLevel === undefined)
+        leftOut.push({
+            what: "the new story's start (THUG1's CAS room)",
+            reason: "not converted (no THUG1 level of that load script in this convert): a new story starts in its first level",
+            source: `scripts/game/${thug1NewStory.START_FILE} set_career_difficulty`,
+        });
+    if (newStory !== null && startLevel !== undefined) {
+        const cinematics = newStory.cinematics.flatMap((c) => {
+            const l = byLoad.get(c.load);
+            return l === undefined ? [] : [{ load_script: l.load, script: c.script }];
+        });
+        start = {
+            start: startLevel.load,
+            global: names.get(newStory.global) ?? `0x${newStory.global.toString(16)}`,
+            cinematics,
+            ...(newStory.afterCas === null ? {} : { after_cas: names.get(newStory.afterCas) ?? "" }),
+            levels: [
+                {
+                    level: startLevel.name,
+                    load_script: startLevel.load,
+                    title: startLevel.title,
+                    goals_script: startLevel.result.goalsScript,
+                    goals: startLevel.result.goals,
+                    unlock: { kind: "none", reason: "the new story's start level" },
+                    source: `scripts/game/${thug1NewStory.START_FILE} set_career_difficulty`,
+                    career_qb: `levels\\${startLevel.name}\\${startLevel.name}_career.qb`,
+                    career_nodes: startLevel.result.nodesName,
+                },
+            ],
+            source: "scripts/game/gameflow.qb, skateshop.qb, edit_skater.qb; levels/cas_bedroom/cas_bedroom_scripts.qb",
+        };
+    }
     // (what the career's scripts leave out for now, summed over the levels, with the round that brings it)
     const statements = new Map<string, number>();
     for (const l of levels) for (const [k, v] of l.result.leftOut) count(statements, k, v);
@@ -1116,7 +1189,7 @@ export function careerJson(
         points: { kind: "goal_points", per_goal: 1 },
         flow: "story",
         script_prefix: PREFIX,
-        story,
+        story: start === null ? story : { ...story, new_story: start },
         ...(difficulty === null ? {} : { difficulty }),
         levels: careerLevels,
         left_out: leftOut,
@@ -1134,6 +1207,9 @@ export interface CutsceneQb {
     names: Map<number, string>;
     callees: Set<number>; // the career's scripts its scripts call (roots of each career level: thug1_levels.ts)
     leftOut: Map<string, number>;
+    // (round T1CUT2) its people as the levels' (NodePass counts: "people: peds as THUG1's own people"...); their
+    // animation sets are the level's that plays the cutscene, as in THUG1 (its levels' load_level_anims load them)
+    people: Map<string, number>;
 }
 
 // A THUG1 cutscene's script file (its CutKey_<name>_<frame> event scripts, its people's trigger scripts, the
@@ -1163,6 +1239,27 @@ export function cutsceneQb(
     for (const s of sources) {
         renamedSource(s, map);
         storyEdits(s, names);
+    }
+    // (round T1CUT2) its people - the CS_ structures CreateFromStructure makes them from are THUG1's ped nodes - as the
+    // levels' people are (thug1_port.ts NodePass: THUG1's own profile, models, skeleton and animation sets, or THUG2's
+    // where THUG1's can't be brought), in place of THUG1's names for them
+    const people = [...own.globals].filter(
+        (e): e is [number, Struct] => e[1] instanceof Struct && nodes.classOf(e[1], names) === "pedestrian",
+    );
+    const peopleLeftOut = new Map<string, number>();
+    const pass = people.length
+        ? new thug1Port.NodePass(
+              port,
+              people.map(([, v]) => v),
+              names,
+              new Set(),
+          )
+        : null;
+    if (pass !== null) {
+        people.forEach(([k], i) => {
+            own.globals.set(k, pass.kept[i]!);
+        });
+        for (const [k, v] of pass.counts) peopleLeftOut.set(`people: ${k}`, v);
     }
     const created = [...own.globals.keys()];
     const objects = new Map<number, scriptPort.Context>();
@@ -1207,5 +1304,12 @@ export function cutsceneQb(
             if (t === 0x16 && provided.has(p.readUInt32LE(0))) callees.add(p.readUInt32LE(0));
     // (its globals: those its scripts use, and every structure it makes people from)
     for (const k of own.globals.keys()) translator.usedGlobals.add(k);
-    return { scripts, globalsText: translator.globalsNs(), names, callees, leftOut: new Map(translator.leftOut) };
+    return {
+        scripts,
+        globalsText: translator.globalsNs(),
+        names,
+        callees,
+        leftOut: new Map(translator.leftOut),
+        people: peopleLeftOut,
+    };
 }

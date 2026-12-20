@@ -21,6 +21,10 @@
       "types": "./thug1_levels/thug1_cas.ts",
       "default": "./thug1_levels/thug1_cas.js"
     },
+    "./thug1_levels/thug1_cutscenes.ts": {
+      "types": "./thug1_levels/thug1_cutscenes.ts",
+      "default": "./thug1_levels/thug1_cutscenes.js"
+    },
     "./package.json": "./package.json"
   },
   "commands": [
