@@ -53,6 +53,7 @@ import * as portChanges from "./port_changes.ts";
 import * as thug1 from "./thug1.ts";
 import * as thug1Cameras from "./thug1_cameras.ts";
 import * as thug1Career from "./thug1_career.ts";
+import * as thug1Cutscenes from "./thug1_cutscenes.ts";
 import * as thug1Port from "./thug1_port.ts";
 import { Thug1Sounds } from "./thug1_sounds.ts";
 import { type Side, type SpawnEdits, thugproSide } from "./thugpro_edits.ts";
@@ -897,6 +898,7 @@ export function convertLevelNodes(
     tpNew: NewContext | null = null,
     careerPre: string | null = null, // (round THUG1CAREER) THUG1's qb.pre: the level's career is made from it
     careerLoads: ReadonlyMap<number, string> = new Map(), // (round T1STORY) thug1_career.ts CareerInput.loads
+    careerCuts: CareerCutscenes | null = null, // (round T1CUT) the cutscenes' paths and callees
 ): LevelNodes {
     const pc = COMPAT.portChanges;
     // sectorsIn: the converted scene's sector checksums (sceneSectors).
@@ -1263,6 +1265,8 @@ export function convertLevelNodes(
             code,
             level: name,
             loads: careerLoads,
+            thug2Cutscenes: careerCuts?.thug2 ?? new Set(),
+            cutsceneCallees: careerCuts?.callees ?? new Set(),
         });
         if (career !== null) {
             const careerPath = path.join(outDir, `${name}_career.qb`);
@@ -1445,6 +1449,10 @@ export function cmdConvert(args: Args): void {
         const load = loadOf(struct);
         if (load !== null) careerLoads.set(load, `Load_${levelName(code, struct, thug2Loads, args.legacyNames)}`);
     }
+    // (round T1CUT) THUG1's cutscenes, every one (thug1_cutscenes.ts): before the levels, whose careers bring the
+    // scripts the cutscenes' own call
+    const careerCuts =
+        careerPre !== null && port !== null ? convertCutscenes(args, port, careerPre, careerLoads, out, report) : null;
     for (const requested of wanted) {
         const info = BY_CODE.get(requested.toLowerCase());
         if (!info) {
@@ -1482,6 +1490,7 @@ export function cmdConvert(args: Args): void {
             tpNew,
             loadOf(struct) !== null && storyLoads.has(loadOf(struct)!) ? careerPre : null,
             careerLoads,
+            careerCuts,
         );
         const thug1Load = struct?.get("load_script");
         if (career !== null && thug1Load instanceof Name) {
@@ -1595,6 +1604,80 @@ export function cmdConvert(args: Args): void {
     print(report.join("\n"));
     print(`wrote ${out} (${manifest.levels.length} levels)`);
     print(staging.installHint(out));
+}
+
+// (round T1CUT) What the levels' careers need of the cutscenes.
+export interface CareerCutscenes {
+    thug2: ReadonlySet<string>; // THUG2's own cutscenes' names (lower case)
+    callees: ReadonlySet<number>; // the career's scripts the cutscenes' scripts call
+}
+
+// THUG1's cutscenes converted (thug1_cutscenes.ts) into <out>\cutscenes, their script files translated
+// (thug1_career.ts cutsceneQb).
+export function convertCutscenes(
+    args: Args,
+    port: thug1Port.Thug1Port,
+    careerPre: string,
+    loads: ReadonlyMap<number, string>,
+    out: string,
+    report: string[],
+): CareerCutscenes {
+    const thug2 = thug1Cutscenes.thug2Cutscenes(args.thug2);
+    const callees = new Set<number>();
+    const dir = path.join(path.dirname(path.dirname(careerPre)), "cutscenes");
+    const bits = path.join(path.dirname(careerPre), "Bits.pre");
+    const qTable = prx.find(bits, "anims\\standardkeyQ.bin");
+    const tTable = prx.find(bits, "anims\\standardkeyT.bin");
+    if (!fs.existsSync(dir) || qTable === null || tTable === null) {
+        report.push(`cutscenes: THUG1's Data\\cutscenes or its standard key tables not found - none converted`);
+        return { thug2, callees };
+    }
+    const totals = new Map<string, number>();
+    const leftOut = new Map<string, number>();
+    let written = 0;
+    let empty = 0;
+    for (const file of fs.readdirSync(dir).sort()) {
+        if (!/\.cut$/i.test(file)) continue;
+        const data = fs.readFileSync(path.join(dir, file));
+        const cut = file.slice(0, -".cut".length);
+        if (!data.length) {
+            empty++;
+            continue;
+        }
+        const r = thug1Cutscenes.convertCutscene(data, {
+            cut,
+            skeletons: port.thug1Skeletons,
+            qTable,
+            tTable,
+            translateQb: (qbData) => {
+                const t = thug1Career.cutsceneQb(qbData, port, thug1Career.careerSources(careerPre), new Map(), loads);
+                for (const c of t.callees) callees.add(c);
+                for (const [k, v] of t.leftOut) leftOut.set(k, (leftOut.get(k) ?? 0) + v);
+                // (no globals: the scripts alone - a compiled file is its tokens and a 0x00 end)
+                if (!t.globalsText.trim())
+                    return { qb: scriptPort.appendScripts(Buffer.from([0]), t.scripts, t.names), report: [] };
+                const work = fs.mkdtempSync(path.join(os.tmpdir(), "t1cut"));
+                try {
+                    const target = path.join(work, "cut.qb");
+                    common.nsCompile(args.ns, t.globalsText, target);
+                    return { qb: scriptPort.appendScripts(fs.readFileSync(target), t.scripts, t.names), report: [] };
+                } finally {
+                    fs.rmSync(work, { recursive: true, force: true });
+                }
+            },
+        });
+        for (const [k, v] of r.counts) totals.set(k, (totals.get(k) ?? 0) + v);
+        report.push(...r.report.map((l) => `  ${l}`));
+        const target = path.join(out, ...`${thug1Cutscenes.cutscenePath(cut, thug2)}.xbx`.split("\\"));
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, r.bundle);
+        written++;
+    }
+    report.push(
+        `cutscenes: ${written} converted (${empty} of THUG1's files empty); ${[...totals].map(([k, v]) => `${k} ${v}`).join(", ")}; ` +
+            `career scripts they call: ${callees.size}; left out of their scripts: ${[...leftOut].map(([k, v]) => `${k} x${v}`).join(", ") || "nothing"}`,
+    );
+    return { thug2, callees };
 }
 
 // A THUG1 level structure's load script (Levels.qb load_script=Load_NJ), or null

@@ -19,6 +19,7 @@ import * as prx from "thug2-level-converter-core/level_port/prx.ts";
 import * as qb from "thug2-level-converter-core/level_port/qb.ts";
 import { checksum, Name, Struct } from "thug2-level-converter-core/level_port/qb.ts";
 import * as scriptPort from "thug2-level-converter-core/level_port/script_port.ts";
+import * as thug1Cutscenes from "./thug1_cutscenes.ts";
 import * as thug1Port from "./thug1_port.ts";
 
 export const CAREER_ID = "thug1";
@@ -99,7 +100,6 @@ export const STORY_COMMANDS: readonly string[] = [
 
 // THUG1's commands left out of the career for now, each with the round that brings it.
 export const CAREER_LEFT_OUT: ReadonlyMap<string, string> = new Map([
-    ["PlayCutscene", "T1CUT (the .cut converter)"],
     ["PlayMovie_ChapterMovie", "T1CUT"],
     // (THUG1's level flags are its own numbers - FLAG_NY_JPIN_INSIDE_BOT read far outside THUG2's flag bits and crashed
     // Manhattan: thug1_port.ts LEFT_OUT)
@@ -258,6 +258,37 @@ export function storyEdits(source: scriptPort.Source, names: Map<number, string>
                 names.set(IS_PORTED_CAREER, "is_ported_career");
                 body[k] = scriptPort.nameTok(IS_PORTED_CAREER, tok.i);
                 changed++;
+            }
+        }
+    }
+    return changed;
+}
+
+// (round T1CUT) THUG1's cutscenes where the converter writes them (thug1_cutscenes.ts cutscenePath): a PlayCutscene's
+// name="cutscenes\\<name>.cut" of a name THUG2's data has too -> "cutscenes\\thug1\\<name>.cut". The name the
+// cutscene's scripts and globals are found by (<name>_params, CutKey_<name>_<frame>: the file's name) stays THUG1's.
+const PLAY_CUTSCENE = checksum("PlayCutscene");
+const NAME_KEY = checksum("name");
+export function cutscenePath(path: string, thug2: ReadonlySet<string>): string {
+    const m = /^cutscenes[\\/]([^\\/]+)\.cut$/i.exec(path);
+    return m === null ? path : thug1Cutscenes.cutscenePath(m[1]!, thug2);
+}
+export function cutsceneEdits(source: scriptPort.Source, thug2: ReadonlySet<string>): number {
+    let changed = 0;
+    for (const body of source.scripts.values()) {
+        for (let k = 0; k < body.length; k++) {
+            if (body[k]!.name() !== PLAY_CUTSCENE) continue;
+            for (let j = k + 1; j + 2 < body.length && body[j]!.t !== 0x01 && body[j]!.t !== 0x02; j++) {
+                const value = body[j + 2]!;
+                if (body[j]!.name() !== NAME_KEY || body[j + 1]!.t !== 0x07 || value.t !== STRING) continue;
+                const text = stringOf(value);
+                if (text === null) break;
+                const moved = cutscenePath(text, thug2);
+                if (moved !== text) {
+                    body[j + 2] = new scriptPort.Tok(STRING, Buffer.from(`${moved}\0`, "latin1"), value.i);
+                    changed++;
+                }
+                break;
             }
         }
     }
@@ -553,6 +584,12 @@ export interface CareerInput {
     // (round T1STORY) every converted level's load script by THUG1's (Load_NY -> Load_ny, Load_SE -> Load_hh): the story's
     // stage scripts change level by THUG1's names (chapter_info.qb NJ_StageSwitch_GoingToNY's change_level level=load_ny)
     loads?: ReadonlyMap<number, string>;
+    // (round T1CUT) THUG2's own cutscenes' names (thug1_cutscenes.ts thug2Cutscenes): a THUG1 cutscene of such a name
+    // is played from cutscenes\thug1\
+    thug2Cutscenes?: ReadonlySet<string>;
+    // (round T1CUT) the career's scripts THUG1's cutscenes' own scripts call (cutsceneQb callees): brought in every
+    // career level, where the cutscenes play
+    cutsceneCallees?: ReadonlySet<number>;
 }
 
 export interface CareerLevel {
@@ -667,11 +704,15 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
         if (value !== thug1) map.set(thug1, value);
     }
     let edited = 0;
+    let cutscenes = 0;
     for (const s of sources) {
         renamedSource(s, map);
         edited += storyEdits(s, names);
+        cutscenes += cutsceneEdits(s, input.thug2Cutscenes ?? new Set());
     }
-    report.push(`THUG1's story layer under ${PREFIX}: ${map.size - 1} names; framework commands: ${edited} statements`);
+    report.push(
+        `THUG1's story layer under ${PREFIX}: ${map.size - 1} names; framework commands: ${edited} statements; cutscene paths: ${cutscenes}`,
+    );
 
     // The career nodes: THUG1's nodes the free-skate level hasn't (by name), of CAREER_CLASSES, made as the free-skate
     // port makes its objects (thug1_port.ts NodePass) - GenericNodes as THUG1 has them.
@@ -739,6 +780,7 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
         const script = n.get("TriggerScript");
         if (script instanceof Name) roots.push([script.value, thug1Port.runsBy(n, names)]);
     }
+    for (const c of input.cutsceneCallees ?? []) roots.push([c, scriptPort.ANY_OBJECT]);
     const rootSet = new Set(roots.map(([r]) => r));
     const nodeNames = new Set([...levelNames, ...careerNames]);
     let tr: thug1Port.Thug1Translator | null = null;
@@ -1080,4 +1122,90 @@ export function careerJson(
         left_out: leftOut,
         thug2_resolved: thug2Resolved(levels),
     };
+}
+
+// --- cutscenes (round T1CUT) --------------------------------------------------------------------------------------
+
+export const CUTSCENE_LABEL = "cutscene_qb"; // (a THUG1 cutscene's own script file - thug1_cutscenes.ts TYPE.qb)
+
+export interface CutsceneQb {
+    scripts: Map<number, Buffer>; // the cutscene's own scripts, translated
+    globalsText: string; // its globals (the people it creates, CutsceneObjectNames), NeverScript
+    names: Map<number, string>;
+    callees: Set<number>; // the career's scripts its scripts call (roots of each career level: thug1_levels.ts)
+    leftOut: Map<string, number>;
+}
+
+// A THUG1 cutscene's script file (its CutKey_<name>_<frame> event scripts, its people's trigger scripts, the
+// structures CreateFromStructure makes them from) for THUG2: translated as the career's scripts are - THUG1's story
+// files' names under PREFIX (cutscene.qb's CutsceneFadeIn -> thug1_CutsceneFadeIn), the framework's commands - but only
+// the file's own scripts are written into it: the career's scripts they call are the career levels' (callees, roots of
+// each level's career translation), so loading and unloading the cutscene's file (the decomp's cutscene_package.cpp,
+// "%08x.qb") never defines or removes one of them. The objects its statements address: the people it creates (as
+// peds), the skater.
+export function cutsceneQb(
+    data: Buffer,
+    port: thug1Port.Thug1Port,
+    shared: readonly scriptPort.Source[], // careerSources(): fresh
+    names0: ReadonlyMap<number, string>,
+    loads: ReadonlyMap<number, string>,
+): CutsceneQb {
+    const names = new Map(names0);
+    const own = new scriptPort.Source(data, CUTSCENE_LABEL, true);
+    const sources = [...shared, own];
+    for (const s of sources) for (const [k, v] of s.names) if (!names.has(k)) names.set(k, v);
+    const map = renames(sources, names, 0, "");
+    for (const [thug1, load] of loads) {
+        const value = checksum(load);
+        names.set(value, load);
+        if (value !== thug1) map.set(thug1, value);
+    }
+    for (const s of sources) {
+        renamedSource(s, map);
+        storyEdits(s, names);
+    }
+    const created = [...own.globals.keys()];
+    const objects = new Map<number, scriptPort.Context>();
+    for (const [k, v] of own.globals) {
+        if (!(v instanceof Struct)) continue;
+        const context = thug1Port.objectContext(v, names);
+        if (context) objects.set(k, context);
+    }
+    // (the career's scripts: provided - the levels bring them)
+    const provided = new Set<number>([...PROVIDED, ...[...loads.values()].map(checksum)]);
+    for (const s of shared) if (CAREER_FILE.test(s.label)) for (const k of s.scripts.keys()) provided.add(k);
+    const translator = new thug1Port.Thug1Translator(
+        sources,
+        port.thug2,
+        (label) => label === CUTSCENE_LABEL,
+        created,
+        created,
+        names,
+        {
+            provided,
+            objects,
+            leftOut: [...CAREER_LEFT_OUT.keys()],
+            keptIn: CAREER_KEPT_IN,
+            strictConditions: true,
+            sounds: port.sounds,
+            auditPart: "career",
+        },
+    );
+    const roots: [number, scriptPort.Context][] = [...own.scripts.keys()].map((k) => [k, scriptPort.NONE]);
+    for (const v of own.globals.values()) {
+        const trigger = v instanceof Struct ? v.get("TriggerScript") : undefined;
+        if (trigger instanceof Name && v instanceof Struct)
+            roots.push([trigger.value, thug1Port.objectContext(v, names) ?? scriptPort.NONE]);
+    }
+    const out = translator.run(roots);
+    const scripts = new Map<number, Buffer>();
+    const ownNames = new Set(own.scripts.keys());
+    const callees = new Set<number>();
+    for (const [k, v] of out) if (ownNames.has(k)) scripts.set(k, v);
+    for (const code of scripts.values())
+        for (const [, t, p] of qb.tokens(code, true))
+            if (t === 0x16 && provided.has(p.readUInt32LE(0))) callees.add(p.readUInt32LE(0));
+    // (its globals: those its scripts use, and every structure it makes people from)
+    for (const k of own.globals.keys()) translator.usedGlobals.add(k);
+    return { scripts, globalsText: translator.globalsNs(), names, callees, leftOut: new Map(translator.leftOut) };
 }

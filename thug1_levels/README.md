@@ -104,6 +104,14 @@ its BSP trees, textures written back byte-identical, qb files): 333 files.
   RU 4, SD 2, NY 1) - copied byte for byte beside the level's files (THUG1's camera .ska.xbx is THUG2's form) and
   loaded by the level's own LoadCameras under their asset names, in every mode. Every THUG1 level's LoadObjectAnims
   is empty.
+- Cutscenes (`thug1_cutscenes.ts`): every THUG1 cutscene (`Data\cutscenes\*.cut`, 43) to `cutscenes\<name>.cut.xbx`
+  (a name THUG2's own cutscenes have - `Test` - to `cutscenes\thug1\`, the career's PlayCutscene paths changed with
+  it): the same bundle, its assets in THUG2's forms - textures, models and skins (`thug1.toThug2Model` /
+  `toThug2Skin`), the character animations' table keys written out (`thug1.untableAnim`), camera and object
+  animations as they are - each skeleton its objects name brought into the cutscene under a name of its own (as
+  THUG2's cutscenes carry theirs), THUG1's rule for which objects keep their skeleton marked in the object table
+  (bit 29, read by the decomp's engine), and its own script file (the CutKey event scripts, its people) translated as
+  the career's scripts are: the career's scripts it calls are brought into every career level.
 - Level structure: THUG1's name, sky, lighting, startup_script and setup_script (from its Levels.qb); no music, no
   goals.
 - Drivable cars (PC-THUG1-22): THUG1's driving scripts (`scripts\game\player_controlled_vehicle.qb`,
