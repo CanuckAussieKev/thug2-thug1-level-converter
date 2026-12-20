@@ -100,6 +100,10 @@ its BSP trees, textures written back byte-identical, qb files): 333 files.
   own - an animal, one of THUG1's own people - and some runner has each animation it names (those are then loaded).
   The sounds THUG2 hasn't are THUG1's own (`thug1_sounds.ts`: `sounds\<path>.snd`, the same format). The classic
   levels' `DuplicateTrigger` gap sectors get the trigger script of the node they link to.
+- Cameras (`thug1_cameras.ts`): the level's LoadCameras - the goals' intro / start / success cameras (NJ 11, HI 7,
+  RU 4, SD 2, NY 1) - copied byte for byte beside the level's files (THUG1's camera .ska.xbx is THUG2's form) and
+  loaded by the level's own LoadCameras under their asset names, in every mode. Every THUG1 level's LoadObjectAnims
+  is empty.
 - Level structure: THUG1's name, sky, lighting, startup_script and setup_script (from its Levels.qb); no music, no
   goals.
 - Drivable cars (PC-THUG1-22): THUG1's driving scripts (`scripts\game\player_controlled_vehicle.qb`,

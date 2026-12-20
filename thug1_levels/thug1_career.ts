@@ -538,6 +538,14 @@ export interface CareerInput {
     names: ReadonlyMap<number, string>;
     converted: readonly Struct[]; // the free-skate level's nodes
     levelScripts: ReadonlySet<number>; // the scripts the free-skate level's .qb defines
+    // (round T1GOALSCRIPTS) the level's kill scripts its .qb hasn't (no node triggers them, free skate didn't reach
+    // them): the career brings those it reaches with their own kill, as free skate does (thug1_port.ts portScripts'
+    // ownKills) - New Jersey's NJ_Goal_Gaps_Fail2 (`Skater:KillSkater RestartWalking Node=...`), a goal's fail script, was
+    // counted as the level's and defined nowhere
+    ownKills?: ReadonlySet<number>;
+    // (round T1GOALSCRIPTS) the free-skate level's scripts as its .qb has them (THUG2 bytes): what the career reaches of
+    // them is read for the scripts it passes as values (valueScripts)
+    levelQbScripts?: ReadonlyMap<number, Buffer>;
     struct: Struct | undefined; // THUG1's level structure (Levels.qb)
     sectors: ReadonlySet<number>;
     code: string; // THUG1's level code (NJ)
@@ -569,6 +577,57 @@ export interface CareerLevel {
 const count = (m: Map<string, number>, k: string, n = 1): void => {
     m.set(k, (m.get(k) ?? 0) + n);
 };
+
+// (round T1GOALSCRIPTS) The source scripts the brought scripts pass as argument values that nothing brought yet: a
+// goal's callbacks in its AddGoal call (`AddGoal_Collect { ... goal_intro_script=NJ_Goal_Collect5_Intro ... }` - THUG1's
+// goal manager runs them by name), a camera's pre_anim_script... - the same kind as the names held in the globals the
+// scripts use (careerLevel's roots loop), which were the only ones followed: New Jersey's first story goal, Help Eric,
+// had no intro script (the one creating its skate parts), no start and no deactivate script, and the story could not
+// get past it (425 such names over the levels). Read from the translated scripts (statements left out name nothing):
+// every name token that isn't a parameter reference (`<name>`) nor an animation key's value (Translator.animationKeys:
+// THPS3's `Anim=StandIdle` names a clip that is a script's name too) and that is a source script the translator can
+// bring. A statement's own command is no value: a script called is already reached. The free-skate level's scripts the
+// career reaches (`level`: the written .qb's, which the career uses as they are - provided) are read the same way:
+// San Diego's AddGoal of SD_Goal_Gaps13 is in one of them, and its start / deactivate / success scripts were brought by
+// neither.
+export interface ValueScriptsOf {
+    readonly contexts: ReadonlyMap<number, unknown>; // the scripts already brought
+    readonly where: ReadonlyMap<number, unknown>; // the sources' scripts
+    canBring(name: number): boolean;
+    animationKeys(): ReadonlySet<number>;
+}
+
+export function valueScripts(
+    out: ReadonlyMap<number, Buffer>,
+    translator: ValueScriptsOf,
+    level: ReadonlyMap<number, Buffer> = new Map(),
+): Set<number> {
+    const animKeys = translator.animationKeys();
+    const found = new Set<number>();
+    const read = new Set<number>(); // (the level's scripts read)
+    const todo = [...out.values()];
+    for (let code = todo.pop(); code !== undefined; code = todo.pop()) {
+        const toks = [...qb.tokens(code, true)];
+        toks.forEach(([, t, p], k) => {
+            if (t !== 0x16) return;
+            const name = p.readUInt32LE(0);
+            const body = level.get(name);
+            if (body !== undefined && !out.has(name) && !read.has(name)) {
+                read.add(name);
+                todo.push(body);
+            }
+            if (translator.contexts.has(name) || found.has(name)) return;
+            const before = toks[k - 1];
+            if (before !== undefined && before[1] === 0x2d) return;
+            const key = toks[k - 2];
+            if (before !== undefined && before[1] === 0x07 && key !== undefined && key[1] === 0x16) {
+                if (animKeys.has(key[2].readUInt32LE(0))) return;
+            }
+            if (translator.where.has(name) && translator.canBring(name)) found.add(name);
+        });
+    }
+    return found;
+}
 
 export function careerLevel(input: CareerInput): CareerLevel | null {
     const { port, array, struct, level } = input;
@@ -680,6 +739,7 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
             {
                 provided,
                 objects,
+                ownKills: input.ownKills ?? [],
                 leftOut: [...CAREER_LEFT_OUT.keys()],
                 leftOutPrefixes: CAREER_LEFT_OUT_PREFIXES,
                 keptIn: CAREER_KEPT_IN,
@@ -709,6 +769,12 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
         for (const g of translator.usedGlobals) {
             const value = translator.globals.get(g);
             if (value !== undefined) visit(value);
+        }
+        for (const s of valueScripts(out, translator, input.levelQbScripts)) {
+            if (rootSet.has(s)) continue;
+            rootSet.add(s);
+            roots.push([s, scriptPort.NONE]);
+            grew = true;
         }
         if (!grew) break;
     }

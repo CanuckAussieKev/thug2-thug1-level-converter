@@ -51,6 +51,7 @@ import { type CarUnlocks, carCreators, carsCreatedFrom, carUnlocks } from "./dri
 import { applyTextEdits, DRIVING_EDITS } from "./driving.ts";
 import * as portChanges from "./port_changes.ts";
 import * as thug1 from "./thug1.ts";
+import * as thug1Cameras from "./thug1_cameras.ts";
 import * as thug1Career from "./thug1_career.ts";
 import * as thug1Port from "./thug1_port.ts";
 import { Thug1Sounds } from "./thug1_sounds.ts";
@@ -1056,6 +1057,17 @@ export function convertLevelNodes(
         extra =
             ported.globalsText +
             thug1Port.levelScriptsNs(made, anims, new Set([...scripts.keys(), ...port.thug2.scripts]));
+        // (round T1GOALSCRIPTS: THUG1's cameras of the level - its LoadCameras: the goals' intro / start / success
+        // cameras - beside the level's files, loaded by the level's LoadCameras as THUG1's own level loads them, in every
+        // mode: free skate's scripts play them too, as THPS4's - thug1_cameras.ts)
+        const cams = thug1Cameras.levelCameras(q, files);
+        if (cams.cameras.length && !scripts.has(qb.checksum("LoadCameras"))) {
+            fs.mkdirSync(outDir, { recursive: true });
+            extra += thug1Cameras.writeCameras(cams.cameras, outDir, name);
+            report.push(`  cameras: ${cams.cameras.length}`);
+        }
+        if (cams.missing.length)
+            report.push(`  cameras its LoadCameras names, not in its archives: ${cams.missing.join(", ")}`);
     }
     let text = nodes.nodeArrayNs(`${name}_NodeArray`, converted, names, kills) + extra;
     // (TrickObject / Cluster stay on every node, as THUG1 and THUGPRO have them: a trick object whose sector the scene
@@ -1230,6 +1242,10 @@ export function convertLevelNodes(
     // career's names - thug1_career.ts; loaded only in the career (career_qb)
     let career: thug1Career.CareerLevel | null = null;
     if (careerPre !== null && port !== null) {
+        // (round T1GOALSCRIPTS: the scripts the written .qb defines - a kill script no node triggers isn't one of them;
+        // the career brings those it reaches with their own kill)
+        const levelQb = fs.readFileSync(qbPath);
+        const levelScripts = new Set(new qb.QbFile(levelQb, `${name}.qb`, true).scripts.keys());
         career = thug1Career.careerLevel({
             port,
             shared: thug1Career.careerSources(careerPre),
@@ -1239,7 +1255,9 @@ export function convertLevelNodes(
             array,
             names,
             converted,
-            levelScripts: new Set([...scripts.keys(), ...kills.keys()]),
+            levelScripts,
+            ownKills: new Set([...kills.keys()].filter((k) => !levelScripts.has(k))),
+            levelQbScripts: thugproNew.rawScripts(levelQb),
             struct,
             sectors,
             code,
@@ -1742,7 +1760,8 @@ export function cmdSelfcheck(args: Args): number {
         const anims = new Set<string>();
         for (const archive of fs.readdirSync(thug1Pre).sort()) {
             if (!archive.toLowerCase().endsWith(".pre")) continue;
-            // (the objects' animations: anims\...; the levels' camera paths are another format)
+            // (the objects' animations: anims\...; the levels' cameras are float-key animations copied as they are -
+            // thug1_cameras.ts)
             const isAnim = (n: string): boolean => /^anims[\\/].*\.ska\.xbx$/i.test(n) && !anims.has(n.toLowerCase());
             for (const [name, data] of prx.entries(path.join(thug1Pre, archive), isAnim)) {
                 anims.add(name.toLowerCase());

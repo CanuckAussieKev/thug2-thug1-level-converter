@@ -20,6 +20,7 @@ import {
     storyOf,
     storyOrder,
     thug2Resolved,
+    valueScripts,
 } from "./thug1_career.ts";
 
 const n = (text: string): Tok => nameTok(checksum(text), 0);
@@ -416,4 +417,71 @@ test("thug2Resolved: the names over every level", () => {
         { name: "goal_start", kind: "script", levels: ["nj", "ny"] },
         { name: "SKATER_GOAL", kind: "global", levels: ["nj"] },
     ]);
+});
+
+// (round T1GOALSCRIPTS) the source scripts a brought script passes as argument values: a goal's callbacks in its
+// AddGoal call - not a parameter reference, an animation key's value, a script already brought or one not the sources'
+test("valueScripts: the scripts passed as argument values, to bring", () => {
+    const bytes: number[] = [];
+    const name = (text: string): void => {
+        const p = Buffer.alloc(4);
+        p.writeUInt32LE(checksum(text));
+        bytes.push(0x16, ...p);
+    };
+    // AddGoal_Collect { goal_intro_script=NJ_Intro scr=NJ_GotDeck Anim=NJ_Clip id=<NJ_Param> done=NJ_Brought x=THUG2_Only }
+    name("AddGoal_Collect");
+    bytes.push(0x03);
+    for (const [k, v] of [
+        ["goal_intro_script", "NJ_Intro"],
+        ["Anim", "NJ_Clip"],
+        ["done", "NJ_Brought"],
+        ["x", "THUG2_Only"],
+    ]) {
+        name(k!);
+        bytes.push(0x07);
+        name(v!);
+    }
+    name("id");
+    bytes.push(0x07, 0x2d);
+    name("NJ_Param");
+    bytes.push(0x04, 0x01);
+    const sources = new Set(["NJ_Intro", "NJ_Clip", "NJ_Param", "NJ_Brought", "AddGoal_Collect"].map(checksum));
+    const fake = {
+        contexts: new Map([checksum("NJ_Brought"), checksum("AddGoal_Collect")].map((s) => [s, new Set()])),
+        where: new Map([...sources].map((s) => [s, null])),
+        canBring: (s: number) => sources.has(s),
+        animationKeys: () => new Set([checksum("Anim")]),
+    };
+    const found = valueScripts(new Map([[1, Buffer.from(bytes)]]), fake);
+    assert.deepEqual([...found], [checksum("NJ_Intro")]);
+});
+
+test("valueScripts: the free-skate level's scripts the career reaches, read the same way", () => {
+    const tok = (text: string): number[] => {
+        const p = Buffer.alloc(4);
+        p.writeUInt32LE(checksum(text));
+        return [0x16, ...p];
+    };
+    // career: SD_Goals_Wrapper (a call of the level's script) / level: SD_Goals_Wrapper { AddGoal_Gaps x=SD_Start }
+    const career = Buffer.from([...tok("SD_Goals_Wrapper"), 0x01]);
+    const wrapper = Buffer.from([
+        0x23,
+        ...tok("SD_Goals_Wrapper"),
+        ...tok("AddGoal_Gaps"),
+        ...tok("x"),
+        0x07,
+        ...tok("SD_Start"),
+        0x24,
+        0x01,
+    ]);
+    const sources = new Set(["SD_Start"].map(checksum));
+    const fake = {
+        contexts: new Map(),
+        where: new Map([...sources].map((s) => [s, null])),
+        canBring: (s: number) => sources.has(s),
+        animationKeys: () => new Set<number>(),
+    };
+    const level = new Map([[checksum("SD_Goals_Wrapper"), wrapper]]);
+    assert.deepEqual([...valueScripts(new Map([[1, career]]), fake, level)], [checksum("SD_Start")]);
+    assert.deepEqual([...valueScripts(new Map([[1, career]]), fake)], []);
 });
