@@ -5,8 +5,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checksum, Name, Struct } from "thug2-level-converter-core/level_port/qb.ts";
-import { nameTok, Tok } from "thug2-level-converter-core/level_port/script_port.ts";
 import {
+    ANY_OBJECT,
+    nameTok,
+    OBJECT,
+    PED,
+    SAFE_COMPONENTS,
+    Tok,
+} from "thug2-level-converter-core/level_port/script_port.ts";
+import {
+    anyObjectComponents,
     CAREER_FILE,
     type CareerLevel,
     careerJson,
@@ -484,4 +492,12 @@ test("valueScripts: the free-skate level's scripts the career reaches, read the 
     const level = new Map([[checksum("SD_Goals_Wrapper"), wrapper]]);
     assert.deepEqual([...valueScripts(new Map([[1, career]]), fake, level)], [checksum("SD_Start")]);
     assert.deepEqual([...valueScripts(new Map([[1, career]]), fake)], []);
+});
+
+test("anyObjectComponents: an object named by a parameter has what any of the level's objects has", () => {
+    const any = anyObjectComponents([OBJECT, PED]);
+    assert.ok(any.has("objectproximity")); // (set_goal_collect_exception's Obj_SetInnerRadius)
+    for (const w of SAFE_COMPONENTS[ANY_OBJECT]) assert.ok(any.has(w));
+    for (const w of SAFE_COMPONENTS[PED]) assert.ok(any.has(w));
+    assert.deepEqual([...anyObjectComponents([])], [...SAFE_COMPONENTS[ANY_OBJECT]]);
 });

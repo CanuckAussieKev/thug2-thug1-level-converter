@@ -590,6 +590,14 @@ const count = (m: Map<string, number>, k: string, n = 1): void => {
 // career reaches (`level`: the written .qb's, which the career uses as they are - provided) are read the same way:
 // San Diego's AddGoal of SD_Goal_Gaps13 is in one of them, and its start / deactivate / success scripts were brought by
 // neither.
+// The components a script run on an object it names by a parameter may use: what any of the level's objects (their
+// contexts) has, CObject's always.
+export function anyObjectComponents(contexts: Iterable<scriptPort.Context>): Set<string> {
+    const out = new Set(scriptPort.SAFE_COMPONENTS[scriptPort.ANY_OBJECT]);
+    for (const c of contexts) for (const w of scriptPort.SAFE_COMPONENTS[c] ?? []) out.add(w);
+    return out;
+}
+
 export interface ValueScriptsOf {
     readonly contexts: ReadonlyMap<number, unknown>; // the scripts already brought
     readonly where: ReadonlyMap<number, unknown>; // the sources' scripts
@@ -711,6 +719,13 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
         const context = thug1Port.objectContext(n, names);
         if (v instanceof Name && context) objects.set(v.value, context);
     }
+    // A script a value names (a global's, an argument's: whoever the value is handed to runs it - a collect goal's
+    // goal_collect_object_init_script, run by `RunScriptOnObject ID=<ID>` on each of its objects; a callback) runs on an
+    // object not known here, or on none: one of the level's objects, with what any of them has - a command stays when
+    // one kind of runner can run it (the game logs one its object hasn't and answers false). Taken as run by no object,
+    // set_goal_collect_exception lost its Obj_SetInnerRadius: an inner radius of 0 never sees the skater, and Help
+    // Eric's skate parts could not be picked up.
+    const anyObject = anyObjectComponents(objects.values());
     const translatable = (label: string): boolean =>
         label === thug1Port.LEVEL || thug1Port.SHARED_SOURCES.includes(label) || CAREER_FILE.test(label);
     const provided = new Set([
@@ -739,6 +754,7 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
             {
                 provided,
                 objects,
+                components: { [scriptPort.ANY_OBJECT]: anyObject },
                 ownKills: input.ownKills ?? [],
                 leftOut: [...CAREER_LEFT_OUT.keys()],
                 leftOutPrefixes: CAREER_LEFT_OUT_PREFIXES,
@@ -760,7 +776,7 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
                     translator.canBring(value.value)
                 ) {
                     rootSet.add(value.value);
-                    roots.push([value.value, scriptPort.NONE]);
+                    roots.push([value.value, scriptPort.ANY_OBJECT]);
                     grew = true;
                 }
             } else if (Array.isArray(value)) value.forEach(visit);
@@ -773,7 +789,7 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
         for (const s of valueScripts(out, translator, input.levelQbScripts)) {
             if (rootSet.has(s)) continue;
             rootSet.add(s);
-            roots.push([s, scriptPort.NONE]);
+            roots.push([s, scriptPort.ANY_OBJECT]);
             grew = true;
         }
         if (!grew) break;
