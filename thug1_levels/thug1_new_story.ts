@@ -57,6 +57,9 @@ export interface NewStory {
     cinematics: Cinematic[];
     afterCas: number | null; // the script the Create-a-Skater's Done goes on with (show_intro_2)
     casSpawns: number[]; // (round T1BEDROOM) the scripts THUG1's create options menu spawns (set_cas_cam)
+    // (round T1PAUSE) the Done's script outside the sequence (exit_cas: back to the level the pause menu's Edit
+    // Appearance left - return_to_level -, the menu opened by the CAS room's startup script), or null
+    casExit: number | null;
 }
 
 // Each `if` of a body: its index, the index after its condition's line, its else's and endif's indices.
@@ -151,6 +154,7 @@ export function newStoryOf(
     if (global === null) return null;
     // (after the Create-a-Skater: its Done's new_menu_script in a branch of the sequence)
     let afterCas: number | null = null;
+    let casExit: number | null = null;
     const casSpawns: number[] = [];
     const pre = casScripts?.scripts.get(checksum("create_pre_cas_menu"));
     if (pre !== undefined)
@@ -159,6 +163,8 @@ export function newStoryOf(
             const s = nameArg(pre, checksum("new_menu_script"), b.body, b.elseAt ?? b.end);
             if (s !== null) {
                 afterCas = s;
+                // (round T1PAUSE: the same Done outside the sequence - the else branch's item's script)
+                if (b.elseAt !== null) casExit = nameArg(pre, checksum("pad_choose_script"), b.elseAt, b.end);
                 break;
             }
         }
@@ -170,7 +176,7 @@ export function newStoryOf(
             if (s != null && !casSpawns.includes(s)) casSpawns.push(s);
         });
     }
-    return { start, global, cinematics, afterCas, casSpawns };
+    return { start, global, cinematics, afterCas, casSpawns, casExit };
 }
 
 // The cinematics as a source of their own (translated with the career's scripts).

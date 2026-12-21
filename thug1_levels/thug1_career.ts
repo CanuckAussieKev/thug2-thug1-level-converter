@@ -114,6 +114,11 @@ export const CAREER_LEFT_OUT: ReadonlyMap<string, string> = new Map([
     ["GetFlag", "T1STORY"],
     ["IsFlagSet", "T1STORY"],
     ["UnlockLevel", "T1STORY"],
+    // (round T1PAUSE) THUG1's CAS room's startup opens Face Mapping when goto_face_menu is set (CAS_BEDROOM_scripts.qb
+    // cas_bedroom_Startup) - set only by the Xbox's Face Mapping item; THUG1's PC build never offers it (the lead,
+    // round T1CAS: Face Mapping is Xbox-only, left out as the PC original). Its menus are THUG1's whole edit_skater.qb
+    // screens, whose names are THUG2's start files' too.
+    ["launch_face_menu", "Face Mapping: Xbox-only in THUG1 - its PC build never reaches it (round T1CAS)"],
 ]);
 export const CAREER_LEFT_OUT_PREFIXES = ["CS_"];
 // (by name without regard to case: THUG1's scripts spell UnsetFlag / UnSetFlag both ways - one checksum)
@@ -816,6 +821,28 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
         if (input.newStory.afterCas !== null) roots.push([input.newStory.afterCas, scriptPort.NONE]);
         // (round T1BEDROOM: what THUG1's create options menu spawns - set_cas_cam - spawned by the career's menu)
         for (const s of input.newStory.casSpawns) roots.push([s, scriptPort.NONE]);
+        // (round T1PAUSE: the Done outside the sequence - exit_cas)
+        if (input.newStory.casExit !== null) roots.push([input.newStory.casExit, scriptPort.NONE]);
+    }
+    // (round T1PAUSE) The level structure's entry scripts (startup_script / setup_script) that call the career's own
+    // scripts - its story files' (CAREER_FILE), the new story's flow files' or THUG1's Create-a-Skater entry (CAS_HOOK) -
+    // are the career's too: the free-skate level's translation left those calls out (scripts free skate doesn't
+    // bring), so the career translates the script again into its .qb, which replaces the level's while the career runs.
+    // THUG1's CAS room's cas_bedroom_Startup opens the create options (launch_pre_cas_menu) whenever the room is loaded
+    // outside the new story's sequence - the pause menu's Edit Appearance (pause_launch_level level=load_cas) - and
+    // hides the goal points; its free-skate copy kept neither and the room loaded as a level to skate.
+    const careerOwned = (label: string): boolean =>
+        CAREER_FILE.test(label) ||
+        (input.newStory != null && (label === thug1NewStory.LABEL || thug1NewStory.FLOW_FILES.includes(label)));
+    const careerScripts = new Set<number>(input.newStory ? [checksum(thug1NewStory.CAS_HOOK[1])] : []);
+    for (const s of sources) if (careerOwned(s.label)) for (const k of s.scripts.keys()) careerScripts.add(k);
+    for (const key of ["startup_script", "setup_script"]) {
+        const entry = struct?.get(key);
+        if (!(entry instanceof Name) || roots.some(([r]) => r === entry.value)) continue;
+        const body = levelSources.find((s) => s.scripts.has(entry.value))?.scripts.get(entry.value);
+        if (body === undefined || !body.some((t) => t.t === 0x16 && careerScripts.has(t.name()!))) continue;
+        provided.delete(entry.value);
+        roots.push([entry.value, scriptPort.NONE]);
     }
     const rootSet = new Set(roots.map(([r]) => r));
     const nodeNames = new Set([...levelNames, ...careerNames]);
@@ -1162,6 +1189,8 @@ export function careerJson(
             global: names.get(newStory.global) ?? `0x${newStory.global.toString(16)}`,
             cinematics,
             ...(newStory.afterCas === null ? {} : { after_cas: names.get(newStory.afterCas) ?? "" }),
+            // (round T1PAUSE: the Done outside the sequence)
+            ...(newStory.casExit === null ? {} : { cas_exit: names.get(newStory.casExit) ?? "" }),
             ...(newStory.casSpawns.length === 0
                 ? {}
                 : { cas_spawns: newStory.casSpawns.map((s) => names.get(s) ?? `0x${s.toString(16)}`) }),

@@ -66,7 +66,7 @@ const CAS = source("level", {
         EOL,
         ...test1("seq"),
         ...[n("item"), n("new_menu_script"), EQ, n("show_intro_2"), EOL],
-        ...[ELSE, EOL, n("item"), n("new_menu_script"), EQ, n("elsewhere"), EOL, ENDIF, EOL],
+        ...[ELSE, EOL, n("item"), n("pad_choose_script"), EQ, n("exit_cas"), EOL, ENDIF, EOL],
         ...[n("spawnscript"), n("set_cas_cam"), n("params"), EQ, t(0x03), t(0x04), EOL],
     ],
 });
@@ -93,6 +93,9 @@ test("newStoryOf: the start level, the sequence's global, a cinematic per level'
     assert.ok(nj.some((x) => x.name() === checksum("PlayCutscene")));
     // (round T1BEDROOM: what the create options menu spawns - set_cas_cam, the room's camera and the posed skater)
     assert.deepEqual(story.casSpawns, [checksum("set_cas_cam")]);
+    // (round T1PAUSE: the Done outside the sequence - the menu opened by the CAS room's startup, from the pause menu)
+    assert.equal(story.casExit, checksum("exit_cas"));
+    assert.equal(newStoryOf(SHARED, null, NAMES)?.casExit, null);
     // (no CAS script: no script after it, nothing spawned)
     assert.equal(newStoryOf(SHARED, null, NAMES)?.afterCas, null);
     assert.deepEqual(newStoryOf(SHARED, null, NAMES)?.casSpawns, []);
