@@ -1585,7 +1585,8 @@ export function cmdConvert(args: Args): void {
         manifest.levels.push(entry);
     }
     portedLevels.writeManifest(path.join(out, portedLevels.MANIFEST), manifest);
-    if (careerPre !== null) report.push(...writeCareer(careerPre, out, careerLevels, careerCuts?.newStory ?? null, args.thug2));
+    if (careerPre !== null)
+        report.push(...writeCareer(careerPre, out, careerLevels, careerCuts?.newStory ?? null, args.thug2));
     if (port?.peds) {
         // (THUG1's own people the levels use: their models, animations and the profile / CAS additions - peds.json)
         report.push(port.peds.write(out));

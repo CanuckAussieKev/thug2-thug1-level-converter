@@ -898,10 +898,13 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
         if (!provided.has(k) || roots.some(([r]) => r === k)) continue;
         provided.delete(k);
         const runners = input.levelContexts?.get(k);
-        for (const c of runners?.size ? runners : new Set<scriptPort.Context>([scriptPort.ANY_OBJECT])) roots.push([k, c]);
+        for (const c of runners?.size ? runners : new Set<scriptPort.Context>([scriptPort.ANY_OBJECT]))
+            roots.push([k, c]);
         regained++;
     }
-    report.push(`career: ${regained} of the level's scripts translated again (free skate left out statements the career keeps)`);
+    report.push(
+        `career: ${regained} of the level's scripts translated again (free skate left out statements the career keeps)`,
+    );
     const rootSet = new Set(roots.map(([r]) => r));
     const nodeNames = new Set([...levelNames, ...careerNames]);
     let tr: thug1Port.Thug1Translator | null = null;

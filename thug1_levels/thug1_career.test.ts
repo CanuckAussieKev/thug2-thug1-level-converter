@@ -506,16 +506,24 @@ test("anyObjectComponents: an object named by a parameter has what any of the le
 
 test("freeSkateCutsDown: a level script free skate cuts statements from that the career keeps (round T1NJGOALS)", () => {
     const names = new Map(
-        ["GoalManager_GetCurrentChapterAndStage", "GoalManager_GoalIsActive", "IsAlive", "Kill", "Create_Panel_Block", "Name"].map(
-            (s) => [checksum(s), s] as [number, string],
-        ),
+        [
+            "GoalManager_GetCurrentChapterAndStage",
+            "GoalManager_GoalIsActive",
+            "IsAlive",
+            "Kill",
+            "Create_Panel_Block",
+            "Name",
+        ].map((s) => [checksum(s), s] as [number, string]),
     );
     // (New Jersey's NJ_VallelyChecker: free skate drops its chapter test, the career answers it)
     assert.equal(freeSkateLeavesOut("GoalManager_GetCurrentChapterAndStage"), true);
     assert.equal(freeSkateCutsDown([n("GoalManager_GetCurrentChapterAndStage"), t(0x01)], names), true);
     assert.equal(freeSkateCutsDown([n("Create_Panel_Block"), t(0x01)], names), true);
     // (a name as a parameter's key or an argument's value isn't a statement free skate cuts)
-    assert.equal(freeSkateCutsDown([n("IsAlive"), n("Name"), t(0x07), n("GoalManager_GoalIsActive"), t(0x01)], names), false);
+    assert.equal(
+        freeSkateCutsDown([n("IsAlive"), n("Name"), t(0x07), n("GoalManager_GoalIsActive"), t(0x01)], names),
+        false,
+    );
     assert.equal(freeSkateCutsDown([n("GoalManager_GoalIsActive"), t(0x07), int(1), t(0x01)], names), false);
     // (what both keep)
     assert.equal(freeSkateCutsDown([n("Kill"), n("Name"), t(0x07), n("IsAlive"), t(0x01)], names), false);
