@@ -725,6 +725,23 @@ export function freeSkateCutsDown(body: readonly scriptPort.Tok[], names: Readon
     });
 }
 
+// (round T1NJWALK) Whether free skate's translation of a level script rewrites one of its statements for THUG2's ped AI:
+// a Ped_InitAI with a walking-animation key (thug1_port.ts WALK_KEYS - `WalkAnims=default_drunk_anim_assets`), which
+// free skate passes as THUG2's Anim_Types (ownPedRewrites, thug1_peds.ts animTypes). The career runs THUG1's own ped
+// scripts (its Ped_InitAI is sk4_PedScripts.qb's, which reads WalkAnims=, not Anim_Types), so it translates such a
+// script again, as written. The statement is found on THUG1's tokens: the command, then the key before an `=`.
+const PED_INIT_AI = checksum("Ped_InitAI");
+export function freeSkateRewritesPeds(body: readonly scriptPort.Tok[]): boolean {
+    let inPedInit = false;
+    return body.some((tok, k) => {
+        if (scriptPort.EOL.includes(tok.t)) inPedInit = false;
+        const name = tok.name();
+        if (name === null) return false;
+        if (name === PED_INIT_AI) inPedInit = true;
+        return inPedInit && thug1Port.WALK_KEYS.has(name) && body[k + 1]?.t === 0x07;
+    });
+}
+
 const loadValue = (struct: Struct | undefined): number | null => {
     const v = struct?.get("load_script");
     return v instanceof Name ? v.value : null;
@@ -772,7 +789,8 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
     // (round T1NJGOALS: the level's scripts free skate cut down, read before the story edits rename their commands)
     const cutDown = new Set<number>();
     for (const s of levelSources)
-        for (const [k, body] of s.scripts) if (freeSkateCutsDown(body, names)) cutDown.add(map.get(k) ?? k);
+        for (const [k, body] of s.scripts)
+            if (freeSkateCutsDown(body, names) || freeSkateRewritesPeds(body)) cutDown.add(map.get(k) ?? k);
     let edited = 0;
     let cutscenes = 0;
     for (const s of sources) {
@@ -903,7 +921,7 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
         regained++;
     }
     report.push(
-        `career: ${regained} of the level's scripts translated again (free skate left out statements the career keeps)`,
+        `career: ${regained} of the level's scripts translated again (free skate left out statements the career keeps, or rewrote its people's Ped_InitAI for THUG2's ped AI)`,
     );
     const rootSet = new Set(roots.map(([r]) => r));
     const nodeNames = new Set([...levelNames, ...careerNames]);

@@ -31,6 +31,7 @@
     "thug1_campaign/script_gap.ts",
     "thug1_campaign/thug1_sizes.ts",
     "thug1_levels/migrate_layouts.ts",
+    "thug1_levels/ped_logic_audit.ts",
     "thug1_levels/thug1_levels.ts",
     "thug1_levels/thugpro_compare.ts"
   ],

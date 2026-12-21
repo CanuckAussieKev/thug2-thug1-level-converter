@@ -21,6 +21,7 @@ import {
     difficultyOf,
     freeSkateCutsDown,
     freeSkateLeavesOut,
+    freeSkateRewritesPeds,
     goalIds,
     goalTypeOf,
     levelSelect,
@@ -527,4 +528,20 @@ test("freeSkateCutsDown: a level script free skate cuts statements from that the
     assert.equal(freeSkateCutsDown([n("GoalManager_GoalIsActive"), t(0x07), int(1), t(0x01)], names), false);
     // (what both keep)
     assert.equal(freeSkateCutsDown([n("Kill"), n("Name"), t(0x07), n("IsAlive"), t(0x01)], names), false);
+});
+
+test("freeSkateRewritesPeds: a Ped_InitAI naming a walking animation set is translated again by the career (round T1NJWALK)", () => {
+    // (New Jersey's TRG_Ped_WalkingScript: `Ped_InitAI WalkAnims=Default_drunk_anim_assets Fall`)
+    assert.equal(
+        freeSkateRewritesPeds([n("Ped_InitAI"), n("WalkAnims"), EQ, n("Default_drunk_anim_assets"), n("Fall"), EOL]),
+        true,
+    );
+    assert.equal(freeSkateRewritesPeds([n("Ped_InitAI"), n("Walking_Anims"), EQ, n("Ped_Drunk_Walk"), EOL]), true);
+    // (no animation set, or the key outside a Ped_InitAI statement: free skate leaves it as it is)
+    assert.equal(freeSkateRewritesPeds([n("Ped_InitAI"), n("Fall"), EOL]), false);
+    assert.equal(
+        freeSkateRewritesPeds([n("Ped_InitAI"), n("Stand"), EOL, n("SetTags"), n("WalkAnims"), EQ, n("x"), EOL]),
+        false,
+    );
+    assert.equal(freeSkateRewritesPeds([n("Ped_InitAI"), n("WalkAnims"), EOL]), false);
 });
