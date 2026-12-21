@@ -1817,7 +1817,7 @@ function writeCareer(
     );
     if (songs.length) json.music = songs;
     // (round T1NJGOALS) THUG1's streams - its goal givers' speech above all: the career's stream pack (thug1_streams.ts)
-    musicReport.push(thug1Streams.writeStreams(path.dirname(path.dirname(qbPre)), thug2Dir, out));
+    musicReport.push(...thug1Streams.writeStreams(path.dirname(path.dirname(qbPre)), thug2Dir, out));
     fs.writeFileSync(path.join(out, "careers", `${thug1Career.CAREER_ID}.json`), `${JSON.stringify(json, null, 2)}\n`);
     const goals = levels.reduce((a, l) => a + l.result.goals.length, 0);
     return [
