@@ -85,3 +85,13 @@ test("cutsceneStreams (round T1CUT2): THUG1's _male / _female streams go where T
         fs.rmSync(work, { recursive: true, force: true });
     }
 });
+
+test("(round T1CUTACTORS) a cutscene's character animation carries THUG2's no-cache flag; nothing else in it changes", () => {
+    const clip = Buffer.alloc(0x20, 7);
+    clip.writeUInt32LE(1, 0);
+    clip.writeUInt32LE(0x06800000, 4);
+    const out = cuts.cutsceneClip(clip);
+    assert.equal(out.readUInt32LE(4), 0x06801000);
+    assert.equal(clip.readUInt32LE(4), 0x06800000); // (a copy)
+    assert.deepEqual(out.subarray(8), clip.subarray(8));
+});

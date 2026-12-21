@@ -77,6 +77,18 @@ export const TYPE = {
 // The NOT ORIGINAL record flag: keep the object's skeleton and animation (THUG1's rule, read by the decomp's
 // objects_from_table as the keep-skeleton flag).
 export const KEEP_SKELETON_BIT = 1 << 29;
+
+// (round T1CUTACTORS) A cutscene's character animation carries THUG2's no-cache flag, as all 1,899 of THUG2's own
+// cutscene clips do (flags 0x06911000 / 0x06911100): the engine then samples it from its keys
+// (JointClipFrames::get_frames) instead of copying it into the animation cache, whose bones' 16-bit byte offsets
+// (the reference build's 0x00485270 writes at offset & 0xFFFF) can't reach past 64 KB of keys - a long clip's later
+// bones wrapped round onto its first ones (THUG1's cutscene clips: one key a frame, up to ~15,000 keys).
+export const CUTSCENE_CLIP_FLAGS = 0x1000;
+export function cutsceneClip(data: Buffer): Buffer {
+    const out = Buffer.from(data);
+    out.writeUInt32LE((out.readUInt32LE(4) | CUTSCENE_CLIP_FLAGS) >>> 0, 4);
+    return out;
+}
 // THUG1's stand-ins for the player (THUG.exe 0x00508340: an object of these models plays as the skater itself)
 const STAND_INS = new Set([checksum("Skater"), checksum("Player")]);
 // Whether an object of the objects table plays as the skater (its model is a stand-in's).
@@ -253,13 +265,15 @@ export function convertCutscene(data: Buffer, options: ConvertOptions): Converte
             case TYPE.camera:
             case TYPE.objectAnim: {
                 const flags = e.data.readUInt32LE(4);
+                let data = e.data;
                 if (flags & ANIM_TABLE_KEYS) {
-                    converted.push({ ...e, data: thug1.untableAnim(e.data, options.qTable, options.tTable, label) });
+                    data = thug1.untableAnim(e.data, options.qTable, options.tTable, label);
                     count(counts, "animations, table keys written out");
                 } else {
-                    converted.push(e);
                     count(counts, "animations as they are");
                 }
+                if (e.type === TYPE.anim) data = cutsceneClip(data); // (THUG2's cutscene clips' flag)
+                converted.push({ ...e, data });
                 break;
             }
             case TYPE.textures: {
