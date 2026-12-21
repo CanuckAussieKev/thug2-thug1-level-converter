@@ -57,6 +57,7 @@ import * as thug1Cutscenes from "./thug1_cutscenes.ts";
 import * as thug1Music from "./thug1_music.ts";
 import * as thug1NewStory from "./thug1_new_story.ts";
 import * as thug1Port from "./thug1_port.ts";
+import * as thug1Prefixes from "./thug1_prefixes.ts";
 import { Thug1Sounds } from "./thug1_sounds.ts";
 import * as thug1Streams from "./thug1_streams.ts";
 import { type Side, type SpawnEdits, thugproSide } from "./thugpro_edits.ts";
@@ -1079,6 +1080,30 @@ export function convertLevelNodes(
             report.push(`  cameras its LoadCameras names, not in its archives: ${cams.missing.join(", ")}`);
     }
     let text = nodes.nodeArrayNs(`${name}_NodeArray`, converted, names, kills) + extra;
+    // (round T1GAP5: the prefix= texts THUG1's scripts pass that THUG2's prefix rule misses for some of THUG1's nodes -
+    // the level's and its career's, all in THUG1's one array - listed for the engine: thug1_prefixes.ts. NJ's "Help
+    // Eric" made its barrier triggers by prefix="TRGP_G_Gaps5_Car" - none in THUG2)
+    if (port !== null) {
+        const nodeNames: string[] = [];
+        for (const n of array) {
+            const nodeName = n instanceof Struct ? n.get("Name") : undefined;
+            if (nodeName instanceof Name) nodeNames.push(qb.nameText(nodeName.value, names));
+        }
+        const passed = thug1Prefixes.passedPrefixes(
+            [
+                ...[".qb", "_scripts.qb", "_sfx.qb"]
+                    .filter((x) => files.has(base + x))
+                    .map((x) => need(files, base + x)),
+                ...port.sharedData,
+            ],
+            names,
+        );
+        const listed = thug1Prefixes.stringPrefixes(passed, nodeNames);
+        if (listed.length) {
+            text += thug1Prefixes.stringPrefixesNs(`${name}_NodeArray`, listed);
+            report.push(`  prefix= texts THUG2's prefix rule misses, listed for the engine: ${listed.length}`);
+        }
+    }
     // (TrickObject / Cluster stay on every node, as THUG1 and THUGPRO have them: a trick object whose sector the scene
     // hasn't is tolerated by the graffiti code - PC-THUG1-12 retired)
     fs.mkdirSync(outDir, { recursive: true });

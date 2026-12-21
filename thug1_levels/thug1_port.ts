@@ -328,6 +328,8 @@ export class Thug1Port {
     readonly models = new Set<string>(); // (THUG2's Data\models, and THUGPRO's own models added by the converter)
     readonly thug2Models: ReadonlySet<string>; // (THUG2's Data\models alone)
     readonly shared: scriptPort.Source[] = [];
+    // (round T1GAP5) the same files as they are: what thug1_prefixes.ts reads the prefix= texts from
+    readonly sharedData: Uint8Array[] = [];
     // THUG1's driving scripts installed as THUG2's (PC-THUG1-22 - thug1_levels.drivingScripts): callable by the scripts
     // of the levels whose drivable cars the change keeps (passed to portScripts as extraProvided)
     readonly driving = new Set<number>();
@@ -379,6 +381,7 @@ export class Thug1Port {
             const label = path.win32.basename(name.replaceAll("/", "\\")).toLowerCase();
             try {
                 this.shared.push(new scriptPort.Source(source, label, true));
+                this.sharedData.push(source);
             } catch (e) {
                 // (Python: KeyError, ValueError, IndexError)
                 if (!(e instanceof RangeError)) throw e;
