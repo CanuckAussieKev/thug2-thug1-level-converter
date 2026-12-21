@@ -54,6 +54,7 @@ import * as thug1 from "./thug1.ts";
 import * as thug1Cameras from "./thug1_cameras.ts";
 import * as thug1Career from "./thug1_career.ts";
 import * as thug1Cutscenes from "./thug1_cutscenes.ts";
+import * as thug1Music from "./thug1_music.ts";
 import * as thug1NewStory from "./thug1_new_story.ts";
 import * as thug1Port from "./thug1_port.ts";
 import { Thug1Sounds } from "./thug1_sounds.ts";
@@ -1798,6 +1799,15 @@ function writeCareer(
     // (career_definitions.ts - its source layer)
     const staged = stageScripts(qbPre, path.join(out, "careers", SOURCE_SCRIPTS));
     json.source_scripts = { scripts: SOURCE_SCRIPTS, source: "THUG1 Data\\pre\\qb.pre" };
+    // (round T1MUSIC) THUG1's soundtrack: its songs into streams\music, the career's playlist (thug1_music.ts)
+    const musicReport: string[] = [];
+    const songs = thug1Music.writeMusic(
+        thug1Career.careerSources(qbPre),
+        path.join(path.dirname(path.dirname(qbPre)), "streams", "music"),
+        out,
+        musicReport,
+    );
+    if (songs.length) json.music = songs;
     fs.writeFileSync(path.join(out, "careers", `${thug1Career.CAREER_ID}.json`), `${JSON.stringify(json, null, 2)}\n`);
     const goals = levels.reduce((a, l) => a + l.result.goals.length, 0);
     return [
@@ -1805,6 +1815,7 @@ function writeCareer(
             `${(json.left_out as unknown[]).length} left_out entries, ` +
             `${(json.thug2_resolved as { count: number }).count} THUG1 names reached resolving to THUG2's; ` +
             `${staged} THUG1 script files staged in careers/${SOURCE_SCRIPTS}`,
+        ...musicReport,
     ];
 }
 
