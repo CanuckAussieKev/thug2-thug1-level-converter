@@ -10,7 +10,9 @@ import { famReadable, writeStreams } from "./thug1_streams.ts";
 
 function u32s(...values: number[]): Buffer {
     const b = Buffer.alloc(4 * values.length);
-    values.forEach((v, k) => b.writeUInt32LE(v >>> 0, 4 * k));
+    values.forEach((v, k) => {
+        b.writeUInt32LE(v >>> 0, 4 * k);
+    });
     return b;
 }
 function bink(n: number): Buffer {
