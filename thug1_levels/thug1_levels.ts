@@ -58,6 +58,7 @@ import * as thug1Music from "./thug1_music.ts";
 import * as thug1NewStory from "./thug1_new_story.ts";
 import * as thug1Port from "./thug1_port.ts";
 import { Thug1Sounds } from "./thug1_sounds.ts";
+import * as thug1Streams from "./thug1_streams.ts";
 import { type Side, type SpawnEdits, thugproSide } from "./thugpro_edits.ts";
 import * as thugproNew from "./thugpro_new.ts";
 
@@ -1007,6 +1008,9 @@ export function convertLevelNodes(
     kills = thugproKills.killZones(name, kills, converted, names, report);
     const triggers = nodes.killTriggerNames(converted, kills);
     let scriptReport = "";
+    // (round T1NJGOALS: who runs each of the level's scripts, as free skate found it - the career's translation again of
+    // the scripts free skate cut down, thug1_career.ts)
+    let levelContexts: ReadonlyMap<number, ReadonlySet<scriptPort.Context>> = new Map();
     let newScripts: NewScripts | null = null;
     if (port !== null && made !== null) {
         const adds =
@@ -1038,6 +1042,7 @@ export function convertLevelNodes(
         checkRenamed(spawnEdits, scripts, code);
         starts = ported.starts;
         scriptReport = ported.report;
+        levelContexts = ported.translator.contexts;
         // (the sectors whose trigger script runs keep their trigger faces)
         for (const n of converted) {
             const nodeName = n.get("Name");
@@ -1262,6 +1267,7 @@ export function convertLevelNodes(
             levelScripts,
             ownKills: new Set([...kills.keys()].filter((k) => !levelScripts.has(k))),
             levelQbScripts: thugproNew.rawScripts(levelQb),
+            levelContexts,
             struct,
             sectors,
             code,
@@ -1579,7 +1585,7 @@ export function cmdConvert(args: Args): void {
         manifest.levels.push(entry);
     }
     portedLevels.writeManifest(path.join(out, portedLevels.MANIFEST), manifest);
-    if (careerPre !== null) report.push(...writeCareer(careerPre, out, careerLevels, careerCuts?.newStory ?? null));
+    if (careerPre !== null) report.push(...writeCareer(careerPre, out, careerLevels, careerCuts?.newStory ?? null, args.thug2));
     if (port?.peds) {
         // (THUG1's own people the levels use: their models, animations and the profile / CAS additions - peds.json)
         report.push(port.peds.write(out));
@@ -1775,6 +1781,7 @@ function writeCareer(
     out: string,
     levels: readonly thug1Career.ConvertedCareerLevel[],
     newStory: thug1NewStory.NewStory | null = null,
+    thug2Dir = "",
 ): string[] {
     const story = thug1Career.careerSources(qbPre).find((s) => s.label === thug1Career.STORY_FILE);
     if (story === undefined) return [`career: no ${thug1Career.STORY_FILE} in qb.pre - careers/thug1.json not written`];
@@ -1808,6 +1815,8 @@ function writeCareer(
         musicReport,
     );
     if (songs.length) json.music = songs;
+    // (round T1NJGOALS) THUG1's streams - its goal givers' speech above all: the career's stream pack (thug1_streams.ts)
+    musicReport.push(thug1Streams.writeStreams(path.dirname(path.dirname(qbPre)), thug2Dir, out));
     fs.writeFileSync(path.join(out, "careers", `${thug1Career.CAREER_ID}.json`), `${JSON.stringify(json, null, 2)}\n`);
     const goals = levels.reduce((a, l) => a + l.result.goals.length, 0);
     return [

@@ -588,6 +588,9 @@ export interface CareerInput {
     // (round T1GOALSCRIPTS) the free-skate level's scripts as its .qb has them (THUG2 bytes): what the career reaches of
     // them is read for the scripts it passes as values (valueScripts)
     levelQbScripts?: ReadonlyMap<number, Buffer>;
+    // (round T1NJGOALS) who runs each of the free-skate level's scripts (free skate's translator's contexts): a level
+    // script the career translates again (freeSkateCutsDown) keeps its runners
+    levelContexts?: ReadonlyMap<number, ReadonlySet<scriptPort.Context>>;
     struct: Struct | undefined; // THUG1's level structure (Levels.qb)
     sectors: ReadonlySet<number>;
     code: string; // THUG1's level code (NJ)
@@ -689,6 +692,39 @@ export function valueScripts(
     return found;
 }
 
+// (round T1NJGOALS) Whether free skate's translation of a level script (thug1_port.ts: script_port's LEFT_OUT, THUG1's
+// LEFT_OUT and LEFT_OUT_PREFIXES, less KEPT_IN) leaves out a statement the career's keeps (the same less CAREER_LEFT_OUT /
+// CAREER_LEFT_OUT_PREFIXES, CAREER_KEPT_IN, the story commands STORY_EDITS gives the framework). Read on THUG1's own
+// names: a name token that is no argument's key, value or parameter reference - a statement's command, or a
+// condition's.
+const FREE_LEFT_OUT = new Set([...scriptPort.LEFT_OUT, ...thug1Port.LEFT_OUT.map((n) => n.toLowerCase())]);
+const FREE_PREFIXES = thug1Port.LEFT_OUT_PREFIXES.map((p) => p.toLowerCase());
+const FREE_KEPT = new Set(thug1Port.KEPT_IN.map((n) => n.toLowerCase()));
+const CAREER_OUT = new Set([...scriptPort.LEFT_OUT, ...[...CAREER_LEFT_OUT.keys()].map((n) => n.toLowerCase())]);
+const CAREER_PREFIXES = CAREER_LEFT_OUT_PREFIXES.map((p) => p.toLowerCase());
+const CAREER_KEPT = new Set([...CAREER_KEPT_IN, ...STORY_COMMANDS].map((n) => n.toLowerCase()));
+export function freeSkateLeavesOut(text: string): boolean {
+    const t = text.toLowerCase();
+    return !FREE_KEPT.has(t) && (FREE_LEFT_OUT.has(t) || FREE_PREFIXES.some((p) => t.startsWith(p)));
+}
+export function careerKeeps(name: number, text: string): boolean {
+    if (STORY_EDITS.has(name)) return true;
+    const t = text.toLowerCase();
+    return CAREER_KEPT.has(t) || !(CAREER_OUT.has(t) || CAREER_PREFIXES.some((p) => t.startsWith(p)));
+}
+export function freeSkateCutsDown(body: readonly scriptPort.Tok[], names: ReadonlyMap<number, string>): boolean {
+    return body.some((tok, k) => {
+        const name = tok.name();
+        if (name === null) return false;
+        const before = body[k - 1];
+        const after = body[k + 1];
+        if (before !== undefined && (before.t === 0x07 || before.t === 0x2d)) return false;
+        if (after !== undefined && after.t === 0x07) return false;
+        const text = names.get(name);
+        return text !== undefined && freeSkateLeavesOut(text) && careerKeeps(name, text);
+    });
+}
+
 const loadValue = (struct: Struct | undefined): number | null => {
     const v = struct?.get("load_script");
     return v instanceof Name ? v.value : null;
@@ -733,6 +769,10 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
         names.set(value, load);
         if (value !== thug1) map.set(thug1, value);
     }
+    // (round T1NJGOALS: the level's scripts free skate cut down, read before the story edits rename their commands)
+    const cutDown = new Set<number>();
+    for (const s of levelSources)
+        for (const [k, body] of s.scripts) if (freeSkateCutsDown(body, names)) cutDown.add(map.get(k) ?? k);
     let edited = 0;
     let cutscenes = 0;
     for (const s of sources) {
@@ -844,6 +884,24 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
         provided.delete(entry.value);
         roots.push([entry.value, scriptPort.NONE]);
     }
+    // (round T1NJGOALS) The level's scripts whose free-skate translation left out a statement the career keeps - THUG1's
+    // goal manager and story commands, its panels... (freeSkateCutsDown) - are translated again by the career, as the
+    // entry scripts above: the level's .qb has them cut down, and the career used that copy as it was. New Jersey's
+    // NJ_VallelyChecker (run by NJ_startup's NJ_PostStartupSpawnScript) lost `GoalManager_GetCurrentChapterAndStage`,
+    // so `(<currentchapter> = 0) and (<currentstage> = 0)` was false at the story's start and it created Mike V
+    // (TRG_G_Special_Pro, whose goal isn't offered until a later stage) instead of killing him - a goal giver nobody
+    // could talk to. Run by whoever runs it in free skate (levelContexts - New Jersey's trick spot triggers, run by the
+    // skater crossing a trigger, keep their StartGap / EndGap); one free skate never reached by any of the level's
+    // objects, or none (ANY_OBJECT).
+    let regained = 0;
+    for (const k of cutDown) {
+        if (!provided.has(k) || roots.some(([r]) => r === k)) continue;
+        provided.delete(k);
+        const runners = input.levelContexts?.get(k);
+        for (const c of runners?.size ? runners : new Set<scriptPort.Context>([scriptPort.ANY_OBJECT])) roots.push([k, c]);
+        regained++;
+    }
+    report.push(`career: ${regained} of the level's scripts translated again (free skate left out statements the career keeps)`);
     const rootSet = new Set(roots.map(([r]) => r));
     const nodeNames = new Set([...levelNames, ...careerNames]);
     let tr: thug1Port.Thug1Translator | null = null;
