@@ -1,6 +1,6 @@
 {
   "name": "thug2-thug1-level-converter",
-  "version": "1.32.0",
+  "version": "1.33.0",
   "private": true,
   "type": "module",
   "description": "THUG2 THUG1 Level Converter: Tony Hawk's Underground (PC) levels converted to Tony Hawk's Underground 2's formats.",
