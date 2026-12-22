@@ -99,6 +99,31 @@ export const STORY_COMMANDS: readonly string[] = [
     "GoalManager_SetTeamName",
 ];
 
+// (round T1GAP6) THUG1's script files the career doesn't bring scripts from, though its code reaches them: the statements
+// that call them stay left out, as before the round (the career brings every other qb.pre file's scripts it reaches).
+// Each is a port decision the user hasn't made yet (docs/port-decisions.md): THUG1's menus, themes and board shop are
+// the new front end's in the ported career (memory "new UI only"), and its time-of-day and level-light scripts set the
+// light THUG2's own time of day / lighting system makes.
+export const CAREER_UNBROUGHT_FILES: ReadonlyMap<string, string> = new Map([
+    ["gamemenu.qb", "THUG1's menus (the new front end's)"],
+    ["themes.qb", "THUG1's interface themes (the new front end's skin)"],
+    ["sprites.qb", "THUG1's board shop sprites (the new front end's)"],
+    ["timeofday.qb", "THUG1's time-of-day scripts (THUG2's time of day)"],
+    ["levels.qb", "THUG1's level light and fog values (THUG2's lighting)"],
+]);
+
+// Whether the career brings the scripts it reaches from THUG1's script file `label`: the shared files, the story files
+// (CAREER_FILE) and (round T1GAP6) every other file of qb.pre - the skater's own are the skater layer's, CAREER_UNBROUGHT_FILES
+// are the user's to decide. A script the career's code reaches that only THUG1 defines is brought, not left out with the
+// statements that call it (SK5_WinCurrentGoal, which sk4_scripts.qb defines, was: the goals that end with it never ended).
+export function careerBrings(label: string): boolean {
+    return (
+        thug1Port.SHARED_SOURCES.includes(label) ||
+        CAREER_FILE.test(label) ||
+        (label.endsWith(".qb") && !scriptPort.SKATER_FILES.test(label) && !CAREER_UNBROUGHT_FILES.has(label))
+    );
+}
+
 // THUG1's commands left out of the career for now, each with the round that brings it.
 export const CAREER_LEFT_OUT: ReadonlyMap<string, string> = new Map([
     ["PlayMovie_ChapterMovie", "T1CUT"],
@@ -857,8 +882,7 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
     const anyObject = anyObjectComponents(objects.values());
     const translatable = (label: string): boolean =>
         label === thug1Port.LEVEL ||
-        thug1Port.SHARED_SOURCES.includes(label) ||
-        CAREER_FILE.test(label) ||
+        careerBrings(label) ||
         // (round T1CUT2: the new story's start - its cinematics and THUG1's flow files they reach)
         (input.newStory != null && (label === thug1NewStory.LABEL || thug1NewStory.FLOW_FILES.includes(label)));
     const provided = new Set([

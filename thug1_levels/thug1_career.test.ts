@@ -16,6 +16,8 @@ import {
 import {
     anyObjectComponents,
     CAREER_FILE,
+    CAREER_UNBROUGHT_FILES,
+    careerBrings,
     type CareerLevel,
     careerJson,
     difficultyOf,
@@ -544,4 +546,22 @@ test("freeSkateRewritesPeds: a Ped_InitAI naming a walking animation set is tran
         false,
     );
     assert.equal(freeSkateRewritesPeds([n("Ped_InitAI"), n("WalkAnims"), EOL]), false);
+});
+
+// (round T1GAP6) The script files the career brings scripts from: THUG1's goal helpers (sk4_scripts.qb's SK5_WinCurrentGoal)
+// are reached and brought; the skater's files are the skater layer's; the menu / theme / time-of-day files wait for the
+// user's decision.
+test("the career brings the scripts it reaches from every qb.pre file but the skater's and the undecided ones", () => {
+    assert.equal(careerBrings("sk4_scripts.qb"), true);
+    assert.equal(careerBrings("goal_utilities.qb"), true);
+    assert.equal(careerBrings("object.qb"), true);
+    assert.equal(careerBrings("tricks.qb"), false);
+    for (const label of CAREER_UNBROUGHT_FILES.keys()) assert.equal(careerBrings(label), false, label);
+    assert.equal(careerBrings("level"), false);
+});
+
+// (round T1GAP6) a script run "by any object" may be run on a screen element: its UiWidget members (DoMorph - the style
+// scripts of create_panel_block's messages) stay in it
+test("a script run by any object keeps a screen element's members", () => {
+    assert.ok(SAFE_COMPONENTS[ANY_OBJECT].has("object class 00649FF4"));
 });
