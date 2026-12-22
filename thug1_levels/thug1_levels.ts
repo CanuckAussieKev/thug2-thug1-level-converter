@@ -1843,10 +1843,17 @@ function writeCareer(
     // pipeline gives the career THUG1's own definition of every name its code reaches that THUG2 defines otherwise
     // (career_definitions.ts - its source layer). (round T1SKATER) They are the career's trick set's scripts: THUG1's
     // tricks, trick lists, key maps and its whole skater layer (tricks, grinds, bails, walking - career_tricks.ts), as
-    // the THPS3 / THPS4 careers run their games' own; the physics stays THUG2's (no `physics`: THUG1's stat curves are
-    // THUG2's).
+    // the THPS3 / THPS4 careers run their games' own.
     const staged = stageScripts(qbPre, path.join(out, "careers", SOURCE_SCRIPTS));
     json.trick_set = { scripts: SOURCE_SCRIPTS, source: "THUG1 Data\\pre\\qb.pre" };
+    // (round T1PHYS, the user 2026-12-22) THUG1's skater physics - its physics.qb, staged beside the career as THPS3's
+    // and THPS4's are - the career's `physics` (the content pipeline's career_physics.ts makes it the profile the engine
+    // plays while the career runs: THUG1's wallplant, point rail, bash and ground-stick values in place of THUG2's).
+    // No engine differences named: none of THUG1's code has been found to differ from THUG2's yet.
+    const physics = path.join(out, "careers", SOURCE_SCRIPTS, PHYSICS_QB);
+    if (!fs.existsSync(physics)) throw new Error(`qb.pre: no ${PHYSICS_QB}`);
+    fs.copyFileSync(physics, path.join(out, "careers", PHYSICS_FILE));
+    json.physics = { qb: PHYSICS_FILE, source: `THUG1 Data\\pre\\qb.pre ${PHYSICS_QB}` };
     // (round T1MUSIC) THUG1's soundtrack: its songs into streams\music, the career's playlist (thug1_music.ts)
     const musicReport: string[] = [];
     const songs = thug1Music.writeMusic(
@@ -1878,6 +1885,9 @@ function newStoryNames(qbPre: string): Map<number, string> {
 
 // (round SRCDEFS) The careers folder's folder of THUG1's scripts.
 export const SOURCE_SCRIPTS = "thug1_scripts";
+// (round T1PHYS) THUG1's physics.qb (staged among SOURCE_SCRIPTS) and the career's copy of it, its `physics`.
+export const PHYSICS_QB = "physics.qb";
+export const PHYSICS_FILE = "thug1_physics.qb";
 
 // THUG1's script files (qb.pre's .qb, by their file names - qb.pre names each once) into `folder`, as they are. Returns
 // how many.
