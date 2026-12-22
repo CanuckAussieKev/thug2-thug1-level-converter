@@ -1841,9 +1841,12 @@ function writeCareer(
     fs.mkdirSync(path.join(out, "careers"), { recursive: true });
     // (round SRCDEFS) THUG1's scripts beside the career, as the game has them (qb.pre's .qb files, flat): the content
     // pipeline gives the career THUG1's own definition of every name its code reaches that THUG2 defines otherwise
-    // (career_definitions.ts - its source layer)
+    // (career_definitions.ts - its source layer). (round T1SKATER) They are the career's trick set's scripts: THUG1's
+    // tricks, trick lists, key maps and its whole skater layer (tricks, grinds, bails, walking - career_tricks.ts), as
+    // the THPS3 / THPS4 careers run their games' own; the physics stays THUG2's (no `physics`: THUG1's stat curves are
+    // THUG2's).
     const staged = stageScripts(qbPre, path.join(out, "careers", SOURCE_SCRIPTS));
-    json.source_scripts = { scripts: SOURCE_SCRIPTS, source: "THUG1 Data\\pre\\qb.pre" };
+    json.trick_set = { scripts: SOURCE_SCRIPTS, source: "THUG1 Data\\pre\\qb.pre" };
     // (round T1MUSIC) THUG1's soundtrack: its songs into streams\music, the career's playlist (thug1_music.ts)
     const musicReport: string[] = [];
     const songs = thug1Music.writeMusic(
