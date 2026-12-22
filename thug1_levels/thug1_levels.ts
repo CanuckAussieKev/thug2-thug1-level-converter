@@ -962,6 +962,9 @@ export function convertLevelNodes(
         if (nodeName instanceof Name) targets.add(nodeName.value);
     }
     let kills = nodes.killCommands(scriptQbs, targets, names);
+    // (round REACH-T1SCRIPTS: THUG1's own kill of each script, before PC-THUG1-1's restarts and TP-76 - the career's kill
+    // zones are THUG1's: thug1_career.ts zoneKills)
+    const sourceKills: ReadonlyMap<number, string> = new Map(kills);
     let made: thug1Port.NodePass | null = null;
     let scripts = new Map<number, Buffer>();
     let extra = "";
@@ -972,8 +975,6 @@ export function convertLevelNodes(
         for (const s of [...port.shared, ...levelSources]) {
             for (const [value, text] of s.names) if (!names.has(value)) names.set(value, text);
         }
-        // (PC-THUG1-4: our own change - port_changes.ts)
-        const duplicates = pc.on("PC-THUG1-4") ? thug1Port.resolveDuplicateTriggers(array, scriptQbs, names) : 0;
         // (collision-only objects that no script moves: a moved one needs a LevelObject, which THUG2 draws from a sector)
         const moved = thug1Port.movedObjects([...port.shared, ...levelSources], port.thug2);
         const collision = files.has(`${base}.col.xbx`)
@@ -985,7 +986,6 @@ export function convertLevelNodes(
               )
             : new Set<number>();
         made = new thug1Port.NodePass(port, array, names, sectors, forced, code, collision);
-        if (duplicates) made.counts.set("DuplicateTrigger nodes given their link's script", duplicates);
         kept = made.kept;
         for (const n of kept) {
             const script = n instanceof Struct ? n.get("TriggerScript") : undefined;
@@ -1085,6 +1085,23 @@ export function convertLevelNodes(
                 const own = port.peds.extraScript(c);
                 if (own !== null) made.ownExtras.set(own[0], own[1]);
             }
+        }
+        // (round REACH-T1SCRIPTS: the animations THUG1's career scripts play on the level's people by name, loaded with
+        // the rest of theirs - thug1_port.ts namedPeopleAnims)
+        if (careerPre !== null && port.peds !== null && made.ownSexes.size) {
+            const people = new Set([...made.nodeAnims.keys()].filter((n) => !made.animalNodes.has(n)));
+            const peds = port.peds;
+            const named = thug1Port.namedPeopleAnims(
+                [...thug1Career.careerSources(careerPre), ...levelSources],
+                people,
+                (a) => peds.isAnim(a),
+            );
+            const before = made.ownMore.size;
+            for (const a of named) made.ownMore.add(a);
+            if (made.ownMore.size > before)
+                report.push(
+                    `  people's animations the career's scripts play by name, loaded: ${made.ownMore.size - before}`,
+                );
         }
         extra =
             ported.globalsText +
@@ -1302,6 +1319,12 @@ export function convertLevelNodes(
         // the career brings those it reaches with their own kill)
         const levelQb = fs.readFileSync(qbPath);
         const levelScripts = new Set(new qb.QbFile(levelQb, `${name}.qb`, true).scripts.keys());
+        const triggeredByNodes = new Set(
+            converted.flatMap((n) => {
+                const t = n.get("TriggerScript");
+                return t instanceof Name ? [t.value] : [];
+            }),
+        );
         career = thug1Career.careerLevel({
             port,
             shared: thug1Career.careerSources(careerPre),
@@ -1313,6 +1336,11 @@ export function convertLevelNodes(
             converted,
             levelScripts,
             ownKills: new Set([...kills.keys()].filter((k) => !levelScripts.has(k))),
+            zoneKills: new Map(
+                [...kills]
+                    .filter(([k]) => levelScripts.has(k) && triggeredByNodes.has(k))
+                    .map(([k, written]): [number, [string, string]] => [k, [sourceKills.get(k) ?? "", written]]),
+            ),
             levelQbScripts: thugproNew.rawScripts(levelQb),
             levelContexts,
             struct,

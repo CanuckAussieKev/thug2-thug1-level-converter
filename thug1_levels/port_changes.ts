@@ -30,7 +30,8 @@ export const IMPLEMENTED: ReadonlyMap<string, string> = new Map([
     ["PC-THUG1-1", "kill zones name a restart (nodes.addKillRestarts)"],
     ["PC-THUG1-2", "network spawns for levels without any (nodes.netRestarts)"],
     ["PC-THUG1-3", "the first Player1 restart moved to the array's start (nodes.convertNodes player1First)"],
-    ["PC-THUG1-4", "DuplicateTrigger scripts resolved to the linked node's (thug1_port.resolveDuplicateTriggers)"],
+    // PC-THUG1-4 (DuplicateTrigger-only scripts replaced by the linked node's) retired in round REACH-T1SCRIPTS2: THUG2
+    // runs DuplicateTrigger itself (the SkaterGap component's member), so THUG1's scripts are brought as they are.
     [
         "PC-THUG1-5",
         "restarts over nothing or over a kill zone: no network spawn, kills sent elsewhere (nodes.groundRestarts)",

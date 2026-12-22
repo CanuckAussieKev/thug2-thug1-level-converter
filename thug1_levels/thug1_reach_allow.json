@@ -203,25 +203,11 @@
       "kind": "lost script",
       "mechanism": "level script not brought",
       "max": {
-        "fl": 21,
-        "hh": 6,
-        "hi": 25,
-        "hn": 15,
-        "nj": 33,
-        "ny": 26,
-        "ru": 31,
-        "sc2": 29,
-        "sd": 24,
-        "sj": 16,
+        "fl": 1,
         "thug1_cas_bedroom": 63,
-        "thug1_dj": 6,
-        "thug1_nj_skateshop": 8,
-        "thug1_ph": 64,
-        "thug1_sc": 23,
-        "vc": 37,
-        "vn": 58
+        "thug1_nj_skateshop": 8
       },
-      "reason": "GAP: bring the definitions THUG1 runs in the level (level script not brought)"
+      "reason": "GAP: thug1_cas_bedroom / thug1_nj_skateshop: the original front end's CAS menu scripts (D-147: replaced by the new front end - listed as replaced in REACH2 fix round 9); fl FL_Create_Bottle: named by a ped's standing_anims list (bottle_thrower_wait {script_name=...}), which free skate's Ped_InitAI drops for THUG2's ped AI (script_port animCheck) - the career would bring it by translating TRG_Ped_KidScript again with THUG1's ped scripts"
     },
     {
       "kind": "lost script",
@@ -259,8 +245,6 @@
       "kind": "prefix not passed",
       "mechanism": "prefix user not reached",
       "max": {
-        "nj": 6,
-        "ru": 4,
         "sj": 1,
         "vc": 19
       },
@@ -428,7 +412,6 @@
       "kind": "thug2 stands in",
       "mechanism": "sk4_scripts: THUG2's definition runs instead",
       "max": {
-        "ru": 1,
         "thug1_dj": 4,
         "thug1_ph": 1,
         "thug1_sc": 2
@@ -632,14 +615,6 @@
       "reason": "GAP: the port's entry point for it - the script, prefix or field that creates it in THUG1"
     },
     {
-      "kind": "unreached node",
-      "mechanism": "particleobject node brought, nothing in the port reaches it",
-      "max": {
-        "ru": 3
-      },
-      "reason": "GAP: the port's entry point for it - the script, prefix or field that creates it in THUG1"
-    },
-    {
       "kind": "unreached script",
       "mechanism": "allanims: defined in the port, nothing reaches it",
       "max": {
@@ -805,25 +780,9 @@
     },
     {
       "kind": "unreached script",
-      "mechanism": "level: script of a particleobject node the port never reaches",
-      "max": {
-        "ru": 1
-      },
-      "reason": "GAP: the port's entry point for the particleobject node (what creates it in THUG1)"
-    },
-    {
-      "kind": "unreached script",
       "mechanism": "memcard: in the career's source scripts, nothing in the port reaches it",
       "max": {
         "thug1_cas_bedroom": 2
-      },
-      "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
-    },
-    {
-      "kind": "unreached script",
-      "mechanism": "object: in the career's source scripts, nothing in the port reaches it",
-      "max": {
-        "ru": 1
       },
       "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
     },

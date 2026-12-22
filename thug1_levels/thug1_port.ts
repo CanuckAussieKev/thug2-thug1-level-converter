@@ -24,6 +24,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as nodes from "thug2-level-converter-core/level_port/nodes.ts";
+import * as pathSpawns from "thug2-level-converter-core/level_port/path_spawns.ts";
 import * as pedRigs from "thug2-level-converter-core/level_port/ped_rigs.ts";
 import * as pedsCars from "thug2-level-converter-core/level_port/peds_cars.ts";
 import * as prx from "thug2-level-converter-core/level_port/prx.ts";
@@ -765,51 +766,6 @@ export class NodePass {
     }
 }
 
-export function resolveDuplicateTriggers(
-    array: readonly qb.QbValue[],
-    scriptQbs: readonly qb.QbFile[],
-    _names: ReadonlyMap<number, string>,
-): number {
-    // THUG1's classic levels (THPS1 / 2's) give a gap's second trigger sector a trigger script that only calls
-    // DuplicateTrigger: it runs the trigger script of the node it links to (Gap_CO_01 <-> Plane01). Such nodes get that
-    // node's trigger script itself. Returns how many. (THUG2 still has DuplicateTrigger - not as a CFunction but as a
-    // member function of the skater's SkaterGap component, 0x00512CC0 in the reference build, which looks up the linked node's
-    // TriggerScript - so THUGPRO's ports, which keep these scripts, work too; script_port's member table (membersOf)
-    // doesn't see that component's compare chain, so a DuplicateTrigger inside a longer script is still left out.)
-    const duplicate = checksum("DuplicateTrigger");
-    const only = new Set<number>();
-    for (const q of scriptQbs) {
-        for (const [script, lines] of q.scripts) {
-            const calls = lines.filter((line) => line.length);
-            if (calls.length === 1 && calls[0]![0]![0] === 0x16 && scriptPort.u32(calls[0]![0]![1]) === duplicate) {
-                only.add(script);
-            }
-        }
-    }
-    let count = 0;
-    for (const node of array) {
-        const script = node instanceof Struct ? node.get("TriggerScript") : undefined;
-        if (!(node instanceof Struct) || !(script instanceof Name && only.has(script.value))) continue;
-        const links = node.get("Links");
-        let found = false;
-        for (const link of Array.isArray(links) ? links : []) {
-            const other =
-                typeof link === "number" && Number.isInteger(link) && 0 <= link && link < array.length
-                    ? array[link]
-                    : null;
-            const target = other instanceof Struct ? other.get("TriggerScript") : undefined;
-            if (target instanceof Name && !only.has(target.value)) {
-                node.set("TriggerScript", target);
-                count += 1;
-                found = true;
-                break;
-            }
-        }
-        if (!found) node.remove("TriggerScript");
-    }
-    return count;
-}
-
 // (round THUG1ALL) Who runs each script: the nodes whose trigger script reaches it through the calls of the scripts
 // (any script a script names - called, spawned, passed on), NOT_ANIMATED for a script the skater's nodes (runsBy),
 // the level structure's scripts or a kill reach. script -> node names.
@@ -986,7 +942,55 @@ export function portScripts(
             roots.push([value.value, scriptPort.NONE]);
         }
     }
-    const out = tr.run(roots);
+    // (round REACH-T1SCRIPTS) The scripts THUG2's engine runs on an object from its node's other keys, brought with who
+    // runs them: a waypoint's path script (SpawnObjScript / SwitchObjScript, on what arrives - core path_spawns; kept
+    // for the walkers that can run it, taken off otherwise, as THPS4's and THAW's ports do), a ped waypoint's
+    // RunScriptName, a rigid body's CollideScript... (OBJECT_SCRIPT_KEYS). THUG1's cars' end-of-path scripts (VC's
+    // VC_veh_st*_endpath), its skater peds' path scripts and the snowmen's collide scripts were named on the nodes and
+    // never brought.
+    const usable = (script: number, context: scriptPort.Context): boolean =>
+        tr.scriptAvailable(script) && (!port.thug2.scripts.has(script) || tr.thug2ScriptOk(script, [context]));
+    const spawns = pathSpawns.planSpawns(converted, names, usable);
+    roots.push(...spawns.roots);
+    const spawnsDropped = pathSpawns.dropSpawns(spawns);
+    const objectScripts = pathSpawns.objectScriptRoots(converted);
+    for (const [script, context] of objectScripts) roots.push([script, context]);
+    let out = tr.run(roots);
+    // (round REACH-T1SCRIPTS) A script a brought global's value names - handed to a script that runs it: VC's
+    // `Van_televator goingup_params`, whose `SpawnSound <sound>` runs goingup_params' sound=VC_SFX_ElevatorUndergroundGoingUp01;
+    // a ped's anim list's {script_name=FL_Create_Bottle} - run by an object not known here: brought as the career brings
+    // them (thug1_career.ts), for any of the level's objects, to a fixed point.
+    const rootSet = new Set(roots.map(([r]) => r));
+    for (let round = 0; round < 20; round++) {
+        const more: [number, scriptPort.Context][] = [];
+        const visit = (value: qb.QbValue): void => {
+            if (value instanceof Name) {
+                if (!rootSet.has(value.value) && tr.where.has(value.value) && tr.canBring(value.value)) {
+                    rootSet.add(value.value);
+                    more.push([value.value, scriptPort.ANY_OBJECT]);
+                }
+            } else if (Array.isArray(value)) value.forEach(visit);
+            else if (value instanceof Struct) for (const [, v] of value.entries) visit(v);
+        };
+        for (const g of tr.usedGlobals) {
+            const value = tr.globals.get(g);
+            if (value !== undefined) visit(value);
+        }
+        if (!more.length) break;
+        roots.push(...more);
+        out = tr.run(roots);
+    }
+    const objectScriptsDropped = pathSpawns.dropObjectScripts(
+        converted,
+        (script) => out.has(script) || port.thug2.scripts.has(script) || provided.has(script),
+    );
+    if (made !== null) {
+        made.counts.set("waypoint scripts kept (SpawnObjScript / SwitchObjScript)", spawns.kept);
+        if (spawnsDropped) made.counts.set("waypoint scripts nothing can run (taken off)", spawnsDropped);
+        if (objectScripts.length)
+            made.counts.set("node object scripts (RunScriptName, CollideScript...)", objectScripts.length);
+        if (objectScriptsDropped) made.counts.set("node object scripts not brought (taken off)", objectScriptsDropped);
+    }
     if (made !== null && port.peds !== null && made.ownSexes.size) {
         // (every animation the brought scripts may have THUG1's people play: loaded for them - thug1_peds.ts)
         const globals = new Map<number, qb.QbValue>();
@@ -1065,6 +1069,36 @@ export function ownPedRewrites(made: NodePass): Map<number, (toks: scriptPort.To
         return out;
     };
     return new Map([[checksum("Ped_InitAI"), rewrite]]);
+}
+
+// (round REACH-T1SCRIPTS; T1BRING2's open item) The animations THUG1's scripts play on one of the level's people by name -
+// `<node>:Obj_PlayAnim Anim=X` (Obj_CycleAnim, PlayAnim) - in any of `sources`: the career's story tables play them on
+// people no script of free skate's reaches (chapter_info.qb NJ_StageSwitch_2_2_to_3_1's `TRG_G_Collect4_Pro:Obj_PlayAnim
+// anim=Ped_M_Idle1`), and the level's load is the one both modes share - a person plays only what the level loaded
+// for its people (NodePass.ownMore). `people`: the nodes that are THUG1's own people; `isAnim`: an animation of theirs.
+const PLAY_COMMANDS: ReadonlySet<number> = new Set(["Obj_PlayAnim", "Obj_CycleAnim", "PlayAnim"].map(checksum));
+const ANIM_KEY = checksum(scriptPort.ANIMATION_KEY);
+export function namedPeopleAnims(
+    sources: readonly scriptPort.Source[],
+    people: ReadonlySet<number>,
+    isAnim: (a: number) => boolean,
+): Set<number> {
+    const out = new Set<number>();
+    for (const s of sources)
+        for (const body of s.scripts.values())
+            body.forEach((tok, k) => {
+                if (tok.t !== 0x16 || !people.has(tok.name()!) || body[k + 1]?.t !== 0x42) return;
+                const command = body[k + 2]?.name();
+                if (command === undefined || command === null || !PLAY_COMMANDS.has(command)) return;
+                for (let i = k + 3; i < body.length && !scriptPort.EOL.includes(body[i]!.t); i++) {
+                    const value = body[i + 2];
+                    if (body[i]!.name() === ANIM_KEY && body[i + 1]?.t === 0x07 && value?.t === 0x16) {
+                        const a = value.name()!;
+                        if (isAnim(a)) out.add(a);
+                    }
+                }
+            });
+    return out;
 }
 
 export function levelScriptsNs(
