@@ -889,6 +889,9 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
         ...input.levelScripts,
         ...[...(input.loads?.values() ?? [])].map(checksum), // (the levels' load scripts: the overlay's Levels.qb)
         ...PROVIDED,
+        // (round T1VEHSETUP) THUG1's driving scripts are installed as the game's own start files (PC-THUG1-22): the career
+        // calls them, never brings a second copy (a level file defining a start file's name takes it away on unload)
+        ...port.driving,
         ...["LoadTerrain", "LoadAllParticleTextures", "load_level_anims"].map(checksum),
         ...(input.newStory ? [checksum(thug1NewStory.CAS_HOOK[1])] : []),
     ]);
@@ -980,6 +983,7 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
             if (value instanceof Name) {
                 if (
                     !rootSet.has(value.value) &&
+                    !provided.has(value.value) &&
                     translator.where.has(value.value) &&
                     translator.canBring(value.value)
                 ) {
