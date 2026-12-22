@@ -1044,6 +1044,18 @@ export function convertLevelNodes(
         starts = ported.starts;
         scriptReport = ported.report;
         levelContexts = ported.translator.contexts;
+        // (round T1BRING) A kill node's trigger script is no root of free skate's translation (the kill pass writes its kill as a
+        // command of the node's own), but the node runs it - as it runs any trigger script, by whoever crosses it. The career
+        // translates the level's kill scripts again with the rest of the scripts free skate cut down; without a runner they
+        // were translated as run by ANY object, where THUG2's SK3_KillSkater (a skater command) isn't kept: the career's copy
+        // of FL_Water02Script lost its kill (270 statements over the levels). Their runner is the node's.
+        const withKills = new Map(levelContexts);
+        for (const n of converted) {
+            const script = n.get("TriggerScript");
+            if (!(script instanceof Name) || !kills.has(script.value) || withKills.get(script.value)?.size) continue;
+            withKills.set(script.value, new Set([thug1Port.runsBy(n, names)]));
+        }
+        levelContexts = withKills;
         // (the sectors whose trigger script runs keep their trigger faces)
         for (const n of converted) {
             const nodeName = n.get("Name");

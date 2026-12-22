@@ -69,6 +69,12 @@ export const STORY_EDITS: ReadonlyMap<number, string> = new Map([
     [checksum("GetGlobalFlag"), "PortedCareer_GetFlag"],
     [checksum("SetGlobalFlag"), "PortedCareer_SetFlag"],
     [checksum("UnSetGlobalFlag"), "PortedCareer_UnSetFlag"],
+    // (round T1BRING) THUG1's level flags - one bit of the level played, FLAG_SPIN & co: THUG2's commands of these names
+    // index its own career's level table, which a ported level hasn't (FLAG_NY_JPIN_INSIDE_BOT crashed Manhattan) - the
+    // career's, per level (the decomp's ported_career.cpp). One checksum for both spellings, UnsetFlag / UnSetFlag.
+    [checksum("SetFlag"), "PortedCareer_SetLevelFlag"],
+    [checksum("UnSetFlag"), "PortedCareer_UnSetLevelFlag"],
+    [checksum("GetFlag"), "PortedCareer_GetLevelFlag"],
     [checksum("GoalManager_AddCash"), "PortedCareer_AddCash"],
     [checksum("GoalManager_GetCash"), "PortedCareer_GetCash"],
     [checksum("GoalManager_SpendCash"), "PortedCareer_SpendCash"],
@@ -102,14 +108,13 @@ export const STORY_COMMANDS: readonly string[] = [
 // (round T1GAP6) THUG1's script files the career doesn't bring scripts from, though its code reaches them: the statements
 // that call them stay left out, as before the round (the career brings every other qb.pre file's scripts it reaches).
 // Each is a port decision the user hasn't made yet (docs/port-decisions.md): THUG1's menus, themes and board shop are
-// the new front end's in the ported career (memory "new UI only"), and its time-of-day and level-light scripts set the
-// light THUG2's own time of day / lighting system makes.
+// the new front end's in the ported career (memory "new UI only"). (Round T1BRING: THUG1's time-of-day and level-light
+// scripts, timeofday.qb and levels.qb, are brought like any other file - the career's scripts call THUG2's own engine
+// commands with the source's values, as THUG1's did.)
 export const CAREER_UNBROUGHT_FILES: ReadonlyMap<string, string> = new Map([
     ["gamemenu.qb", "THUG1's menus (the new front end's)"],
     ["themes.qb", "THUG1's interface themes (the new front end's skin)"],
     ["sprites.qb", "THUG1's board shop sprites (the new front end's)"],
-    ["timeofday.qb", "THUG1's time-of-day scripts (THUG2's time of day)"],
-    ["levels.qb", "THUG1's level light and fog values (THUG2's lighting)"],
 ]);
 
 // Whether the career brings the scripts it reaches from THUG1's script file `label`: the shared files, the story files
@@ -132,11 +137,7 @@ export const CAREER_LEFT_OUT: ReadonlyMap<string, string> = new Map([
     // throughout - its start level has no goals, as THUG1's free skate there had none
     ["SetGameType", "the ported career's own mode throughout (round T1CUT2)"],
     ["SetCurrentGameType", "the ported career's own mode throughout (round T1CUT2)"],
-    // (THUG1's level flags are its own numbers - FLAG_NY_JPIN_INSIDE_BOT read far outside THUG2's flag bits and crashed
-    // Manhattan: thug1_port.ts LEFT_OUT)
-    ["SetFlag", "T1STORY (THUG1's level flags as the career's)"],
-    ["UnsetFlag", "T1STORY"],
-    ["GetFlag", "T1STORY"],
+    // (THUG1's level flags - SetFlag / UnsetFlag / GetFlag - are the career's own since round T1BRING: STORY_EDITS)
     ["IsFlagSet", "T1STORY"],
     ["UnlockLevel", "T1STORY"],
     // (round T1PAUSE) THUG1's CAS room's startup opens Face Mapping when goto_face_menu is set (CAS_BEDROOM_scripts.qb
@@ -175,6 +176,10 @@ export const CAREER_KEPT_IN = [
     "SetState",
     "SpawnSkaterScript",
     "level_select_change_level",
+    // (round T1BRING) THUG1's level-light script (levels.qb set_level_lights, which its time-of-day script_change_tod calls at
+    // every change) sets the light's modulation factors with the rest of the level's lights: THUG2's command of the name
+    // takes the same parameters (0x00446000)
+    "SetDynamicLightModulationFactor",
 ];
 
 // The node classes the career brings (THUG1's nodes the free-skate level hasn't): its goal nodes (GenericNodes) and the

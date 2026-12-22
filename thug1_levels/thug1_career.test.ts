@@ -16,10 +16,12 @@ import {
 import {
     anyObjectComponents,
     CAREER_FILE,
+    CAREER_KEPT_IN,
     CAREER_UNBROUGHT_FILES,
     type CareerLevel,
     careerBrings,
     careerJson,
+    careerKeeps,
     difficultyOf,
     freeSkateCutsDown,
     freeSkateLeavesOut,
@@ -73,6 +75,17 @@ test("renames: a script / global named, not a parameter's key nor a parameter; `
     const params = new Struct([[new Name(checksum("init")), new Name(checksum("goal_init"))]]);
     const renamed = renamedValue([params], map) as Struct[];
     assert.equal((renamed[0]!.get("init") as Name).value, checksum("thug1_goal_init"));
+});
+
+// (round T1BRING) THUG1's level flags are the career's (THUG2's own index its career's level table, which a ported level hasn't),
+// both spellings of the unset; the time-of-day lights' modulation factors stay with the rest of THUG1's level lights
+test("level flags: SetFlag / UnsetFlag / GetFlag are the career's, not left out", () => {
+    assert.equal(STORY_EDITS.get(checksum("SetFlag")), "PortedCareer_SetLevelFlag");
+    assert.equal(STORY_EDITS.get(checksum("UnsetFlag")), "PortedCareer_UnSetLevelFlag");
+    assert.equal(STORY_EDITS.get(checksum("UnSetFlag")), "PortedCareer_UnSetLevelFlag");
+    assert.equal(STORY_EDITS.get(checksum("GetFlag")), "PortedCareer_GetLevelFlag");
+    assert.equal(careerKeeps(checksum("SetFlag"), "SetFlag"), true);
+    assert.ok(CAREER_KEPT_IN.includes("SetDynamicLightModulationFactor"));
 });
 
 test("STORY_EDITS: THUG1's global flags and cash as the framework's", () => {
@@ -549,12 +562,14 @@ test("freeSkateRewritesPeds: a Ped_InitAI naming a walking animation set is tran
 });
 
 // (round T1GAP6) The script files the career brings scripts from: THUG1's goal helpers (sk4_scripts.qb's SK5_WinCurrentGoal)
-// are reached and brought; the skater's files are the skater layer's; the menu / theme / time-of-day files wait for the
-// user's decision.
+// are reached and brought; the skater's files are the skater layer's; the menu / theme / board shop files wait for the
+// user's decision. (Round T1BRING: the time-of-day and level-light files are brought.)
 test("the career brings the scripts it reaches from every qb.pre file but the skater's and the undecided ones", () => {
     assert.equal(careerBrings("sk4_scripts.qb"), true);
     assert.equal(careerBrings("goal_utilities.qb"), true);
     assert.equal(careerBrings("object.qb"), true);
+    assert.equal(careerBrings("timeofday.qb"), true);
+    assert.equal(careerBrings("levels.qb"), true);
     assert.equal(careerBrings("tricks.qb"), false);
     for (const label of CAREER_UNBROUGHT_FILES.keys()) assert.equal(careerBrings(label), false, label);
     assert.equal(careerBrings("level"), false);
