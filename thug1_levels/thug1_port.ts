@@ -503,6 +503,9 @@ export class NodePass {
     // (THUGPRO's own nodes - TPN-THUG1-2, thugpro_new.ts: THUG2 nodes already, kept whole as they are)
     readonly forced: ReadonlySet<Struct>;
 
+    // (round T1BRING2) the objects THUG1's collision file has (by name): a LevelObject node with no scene sector that has one
+    // is collision only - THUG2 makes those from a LevelGeometry node (a LevelObject draws from its sector's geometry)
+    readonly collisionObjects: ReadonlySet<number>;
     readonly level: string; // THUG1's level code (its random people's parts are the level's: thug1_peds.ts)
 
     constructor(
@@ -512,7 +515,9 @@ export class NodePass {
         sectors: ReadonlySet<number>,
         forced: ReadonlySet<Struct> = new Set(),
         level = "",
+        collisionObjects: ReadonlySet<number> = new Set(),
     ) {
+        this.collisionObjects = collisionObjects;
         this.port = port;
         this.level = level;
         this.names = names;
@@ -578,6 +583,14 @@ export class NodePass {
         }
         if (cls === "levelobject") {
             const name = node.get("Name");
+            if (name instanceof Name && !this.sectors.has(name.value) && this.collisionObjects.has(name.value)) {
+                // (collision only - THUG1's invisible blockers a script turns on and off by Create / Kill: IC_CharlesCollision;
+                // THUG2's form of those is a LevelGeometry node with no sector, whose Create / Kill portScripts keeps)
+                const s = new Struct([...node.entries]);
+                s.set("Class", nameOf(n, "LevelGeometry"));
+                this.count("moving objects without a sector, only collision: made geometry nodes");
+                return s;
+            }
             if (!(name instanceof Name && this.sectors.has(name.value)))
                 return this.leftOut("moving objects without a sector");
             const s = this.whole(node, node.hasFlag("bouncy") ? "bouncy objects" : "moving objects");
@@ -800,6 +813,24 @@ export function resolveDuplicateTriggers(
 // (round THUG1ALL) Who runs each script: the nodes whose trigger script reaches it through the calls of the scripts
 // (any script a script names - called, spawned, passed on), NOT_ANIMATED for a script the skater's nodes (runsBy),
 // the level structure's scripts or a kill reach. script -> node names.
+// (round T1BRING2) The names a script calls a member of the motion components on (`<name>:Obj_MoveToRelPos`, Obj_RotY,
+// Obj_FollowPathLinked...: THUG2's own table says which members those are) - the objects the level moves.
+export function movedObjects(sources: readonly scriptPort.Source[], thug2: scriptPort.Thug2): Set<number> {
+    const motion = new Set(scriptPort.MOTION_COMPONENTS);
+    const out = new Set<number>();
+    for (const s of sources) {
+        for (const body of s.scripts.values()) {
+            body.forEach((t, k) => {
+                const m = body[k + 2];
+                if (t.t !== 0x16 || body[k + 1]?.t !== 0x42 || m?.t !== 0x16) return;
+                const components = thug2.members.get(m.name()!);
+                if (components?.length && components.every((c) => motion.has(c))) out.add(t.name()!);
+            });
+        }
+    }
+    return out;
+}
+
 export function scriptRunners(
     sources: readonly scriptPort.Source[],
     converted: readonly Struct[],

@@ -974,7 +974,17 @@ export function convertLevelNodes(
         }
         // (PC-THUG1-4: our own change - port_changes.ts)
         const duplicates = pc.on("PC-THUG1-4") ? thug1Port.resolveDuplicateTriggers(array, scriptQbs, names) : 0;
-        made = new thug1Port.NodePass(port, array, names, sectors, forced, code);
+        // (collision-only objects that no script moves: a moved one needs a LevelObject, which THUG2 draws from a sector)
+        const moved = thug1Port.movedObjects([...port.shared, ...levelSources], port.thug2);
+        const collision = files.has(`${base}.col.xbx`)
+            ? new Set(
+                  thug1
+                      .readCol(need(files, `${base}.col.xbx`), `${base}.col.xbx`)
+                      .objects.map((o) => o.checksum)
+                      .filter((c) => !moved.has(c)),
+              )
+            : new Set<number>();
+        made = new thug1Port.NodePass(port, array, names, sectors, forced, code, collision);
         if (duplicates) made.counts.set("DuplicateTrigger nodes given their link's script", duplicates);
         kept = made.kept;
         for (const n of kept) {
@@ -1313,6 +1323,7 @@ export function convertLevelNodes(
             thug2Cutscenes: careerCuts?.thug2 ?? new Set(),
             cutsceneCallees: careerCuts?.callees ?? new Set(),
             newStory: careerCuts?.newStory ?? null,
+            freeSkate: made,
         });
         if (career !== null) {
             const careerPath = path.join(outDir, `${name}_career.qb`);

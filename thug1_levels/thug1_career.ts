@@ -638,6 +638,9 @@ export interface CareerInput {
     // Create-a-Skater, brought in every career level (the story's start level - a level without goals, THUG1's CAS room -
     // is one); THUG1's Create-a-Skater entry the career's (CAS_HOOK)
     newStory?: thug1NewStory.NewStory | null;
+    // (round T1BRING2) the free-skate level's node pass: the animations its people and animals have, which the career's
+    // ped animation commands are checked against with the career's own nodes' (thug1_port.ts AnimCommands)
+    freeSkate?: thug1Port.NodePass | null;
 }
 
 export interface CareerLevel {
@@ -957,6 +960,36 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
     );
     const rootSet = new Set(roots.map(([r]) => r));
     const nodeNames = new Set([...levelNames, ...careerNames]);
+    // (round T1BRING2: THUG1ALL's rule for ped animation commands - kept where every object running the script has the
+    // animations it names - for the career's scripts too: the runners are the level's nodes and the career's)
+    const free = input.freeSkate ?? null;
+    const animCommands: thug1Port.AnimCommands | null =
+        free === null
+            ? null
+            : {
+                  runners: thug1Port.scriptRunners(
+                      sources,
+                      [...input.converted, ...made.map(([, m]) => m)],
+                      names,
+                      new Map(),
+                      struct,
+                  ),
+                  // (a person plays what the level loaded for its people - the animations free skate's scripts name,
+                  // free.ownMore; an animal's whole set is loaded)
+                  anims: new Map(
+                      [...free.nodeAnims, ...pass.nodeAnims].map(([node, set]) => [
+                          node,
+                          free.animalNodes.has(node) || pass.animalNodes.has(node)
+                              ? set
+                              : new Set([...set].filter((a) => free.ownMore.has(a))),
+                      ]),
+                  ),
+                  isAnim: (a) =>
+                      port.thug2.anims.has(a) ||
+                      (port.peds?.isAnim(a) ?? false) ||
+                      free.isAnimalAnim(a) ||
+                      pass.isAnimalAnim(a),
+              };
     let tr: thug1Port.Thug1Translator | null = null;
     let out = new Map<number, Buffer>();
     for (let round = 0; round < 20; round++) {
@@ -979,6 +1012,7 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
                 proximInside: true,
                 sounds: port.sounds,
                 auditPart: "career",
+                animCommands,
             },
         );
         tr = translator;
