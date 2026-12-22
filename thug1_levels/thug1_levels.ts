@@ -1406,6 +1406,8 @@ export function drivingScripts(port: thug1Port.Thug1Port, qbPre: string, out: st
                 fs.rmSync(work, { recursive: true, force: true });
             }
         }
+        // (round STARTNAMES) a start file of the overlay: its scripts and globals are the game's at start
+        port.thug2.startUpFile(fs.readFileSync(target), path.win32.basename(file).toLowerCase());
         written.push(file);
     }
     return written;
@@ -1440,6 +1442,13 @@ export function cmdConvert(args: Args): void {
     staging.prepareStaging(out, !args.levels.length);
     fs.mkdirSync(out, { recursive: true });
     if (port !== null) {
+        // (round STARTNAMES) the names the overlay's start-up Levels.qb defines for THUG1's levels - each one's entry in
+        // the level list, Load_<name> / Level_<name> (core Thug2.startUpLevel): a level never brings THUG1's own
+        // definition of one (THUG1's level structure level_NJ is the checksum of the list's level_nj)
+        for (const [code] of LEVELS)
+            port.thug2.startUpLevel({
+                level: levelName(code, structs.get(code.toLowerCase()), thug2Loads, args.legacyNames),
+            });
         const written = drivingScripts(port, prePath(args, "qb.pre")!, out, args.ns);
         if (written.length) print(`THUG1's driving scripts (PC-THUG1-22): ${written.join(", ")}`);
     }
@@ -1527,12 +1536,16 @@ export function cmdConvert(args: Args): void {
     const select = careerPre !== null ? selectLevels(careerPre) : [];
     for (const l of select) storyLoads.add(l.load);
     const selectTitle = new Map(select.map((l) => [l.load, l.text]));
-    // (round T1STORY) every level's load script as converted, by THUG1's (thug1_career.ts CareerInput.loads)
+    // (round T1STORY) every level's load script as converted, by THUG1's (thug1_career.ts CareerInput.loads) - and
+    // (round STARTNAMES) its level structure: THUG1's level_SC is the level list's Level_thug1_sc
     const careerLoads = new Map<number, string>();
     for (const [code] of LEVELS) {
         const struct = structs.get(code.toLowerCase());
         const load = loadOf(struct);
-        if (load !== null) careerLoads.set(load, `Load_${levelName(code, struct, thug2Loads, args.legacyNames)}`);
+        const name = levelName(code, struct, thug2Loads, args.legacyNames);
+        if (load !== null) careerLoads.set(load, portedLevels.loadScriptName({ level: name }));
+        const own = struct?.get("structure_name");
+        if (own instanceof Name) careerLoads.set(own.value, portedLevels.structName({ level: name }));
     }
     // (round T1CUT) THUG1's cutscenes, every one (thug1_cutscenes.ts): before the levels, whose careers bring the
     // scripts the cutscenes' own call

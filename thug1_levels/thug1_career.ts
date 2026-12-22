@@ -631,6 +631,8 @@ export interface CareerInput {
     level: string; // the converted level's name (nj)
     // (round T1STORY) every converted level's load script by THUG1's (Load_NY -> Load_ny, Load_SE -> Load_hh): the story's
     // stage scripts change level by THUG1's names (chapter_info.qb NJ_StageSwitch_GoingToNY's change_level level=load_ny)
+    // - and (round STARTNAMES) its level structure by THUG1's (level_NJ -> Level_nj, level_SC -> Level_thug1_sc): the
+    // overlay's level list defines them (core Thug2.startUpLevel), so a reference is the list's, never brought
     loads?: ReadonlyMap<number, string>;
     // (round T1CUT) THUG2's own cutscenes' names (thug1_cutscenes.ts thug2Cutscenes): a THUG1 cutscene of such a name
     // is played from cutscenes\thug1\
@@ -921,11 +923,12 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
         (input.newStory != null && (label === thug1NewStory.LABEL || thug1NewStory.FLOW_FILES.includes(label)));
     const provided = new Set([
         ...input.levelScripts,
-        ...[...(input.loads?.values() ?? [])].map(checksum), // (the levels' load scripts: the overlay's Levels.qb)
+        // (the scripts the overlay's start-up files define - round STARTNAMES, core Thug2.startScripts: the level list's
+        // load scripts, Levels.qb; THUG1's driving scripts, installed as the game's own start files - PC-THUG1-22, round
+        // T1VEHSETUP: the career calls them, never brings a second copy - a level file defining a start file's name
+        // takes it away on unload)
+        ...port.thug2.startScripts,
         ...PROVIDED,
-        // (round T1VEHSETUP) THUG1's driving scripts are installed as the game's own start files (PC-THUG1-22): the career
-        // calls them, never brings a second copy (a level file defining a start file's name takes it away on unload)
-        ...port.driving,
         ...["LoadTerrain", "LoadAllParticleTextures", "load_level_anims"].map(checksum),
         ...(input.newStory ? [checksum(thug1NewStory.CAS_HOOK[1])] : []),
     ]);
@@ -1513,7 +1516,7 @@ export function cutsceneQb(
         if (context) objects.set(k, context);
     }
     // (the career's scripts: provided - the levels bring them)
-    const provided = new Set<number>([...PROVIDED, ...[...loads.values()].map(checksum)]);
+    const provided = new Set<number>([...PROVIDED, ...port.thug2.startScripts]);
     for (const s of shared) if (CAREER_FILE.test(s.label)) for (const k of s.scripts.keys()) provided.add(k);
     const translator = new thug1Port.Thug1Translator(
         sources,
