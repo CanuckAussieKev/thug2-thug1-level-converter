@@ -1116,6 +1116,36 @@ export function ownPedRewrites(made: NodePass): Map<number, (toks: scriptPort.To
     return new Map([[checksum("Ped_InitAI"), rewrite]]);
 }
 
+// (round REACH-T1SCRIPTS; T1BRING2's open item) The animations THUG1's scripts play on one of the level's people by name -
+// `<node>:Obj_PlayAnim Anim=X` (Obj_CycleAnim, PlayAnim) - in any of `sources`: the career's story tables play them on
+// people no script of free skate's reaches (chapter_info.qb NJ_StageSwitch_2_2_to_3_1's `TRG_G_Collect4_Pro:Obj_PlayAnim
+// anim=Ped_M_Idle1`), and the level's load is the one both modes share - a person plays only what the level loaded
+// for its people (NodePass.ownMore). `people`: the nodes that are THUG1's own people; `isAnim`: an animation of theirs.
+const PLAY_COMMANDS: ReadonlySet<number> = new Set(["Obj_PlayAnim", "Obj_CycleAnim", "PlayAnim"].map(checksum));
+const ANIM_KEY = checksum(scriptPort.ANIMATION_KEY);
+export function namedPeopleAnims(
+    sources: readonly scriptPort.Source[],
+    people: ReadonlySet<number>,
+    isAnim: (a: number) => boolean,
+): Set<number> {
+    const out = new Set<number>();
+    for (const s of sources)
+        for (const body of s.scripts.values())
+            body.forEach((tok, k) => {
+                if (tok.t !== 0x16 || !people.has(tok.name()!) || body[k + 1]?.t !== 0x42) return;
+                const command = body[k + 2]?.name();
+                if (command === undefined || command === null || !PLAY_COMMANDS.has(command)) return;
+                for (let i = k + 3; i < body.length && !scriptPort.EOL.includes(body[i]!.t); i++) {
+                    const value = body[i + 2];
+                    if (body[i]!.name() === ANIM_KEY && body[i + 1]?.t === 0x07 && value?.t === 0x16) {
+                        const a = value.name()!;
+                        if (isAnim(a)) out.add(a);
+                    }
+                }
+            });
+    return out;
+}
+
 export function levelScriptsNs(
     made: NodePass,
     thug1Anims: readonly string[],

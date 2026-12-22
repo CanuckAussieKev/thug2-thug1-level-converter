@@ -1089,6 +1089,23 @@ export function convertLevelNodes(
                 if (own !== null) made.ownExtras.set(own[0], own[1]);
             }
         }
+        // (round REACH-T1SCRIPTS: the animations THUG1's career scripts play on the level's people by name, loaded with
+        // the rest of theirs - thug1_port.ts namedPeopleAnims)
+        if (careerPre !== null && port.peds !== null && made.ownSexes.size) {
+            const people = new Set([...made.nodeAnims.keys()].filter((n) => !made.animalNodes.has(n)));
+            const peds = port.peds;
+            const named = thug1Port.namedPeopleAnims(
+                [...thug1Career.careerSources(careerPre), ...levelSources],
+                people,
+                (a) => peds.isAnim(a),
+            );
+            const before = made.ownMore.size;
+            for (const a of named) made.ownMore.add(a);
+            if (made.ownMore.size > before)
+                report.push(
+                    `  people's animations the career's scripts play by name, loaded: ${made.ownMore.size - before}`,
+                );
+        }
         extra =
             ported.globalsText +
             thug1Port.levelScriptsNs(made, anims, new Set([...scripts.keys(), ...port.thug2.scripts]));
