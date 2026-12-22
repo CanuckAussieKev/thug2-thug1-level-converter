@@ -29,6 +29,7 @@ import {
     goalIds,
     goalTypeOf,
     levelSelect,
+    onlyItsKill,
     renamedAt,
     renamedValue,
     STORY_EDITS,
@@ -579,4 +580,22 @@ test("the career brings the scripts it reaches from every qb.pre file but the sk
 // scripts of create_panel_block's messages) stay in it
 test("a script run by any object keeps a screen element's members", () => {
     assert.ok(SAFE_COMPONENTS[ANY_OBJECT].has("object class 00649FF4"));
+});
+
+// (round REACH-T1SCRIPTS) a kill zone's trigger script that is its kill only (`SK3_KillSkater nodename=X`,
+// `Skater:KillSkater Node=X`) - and one that does more (New Jersey's TRGP_TetrisRespawnerScript: `TetrisRespawn`)
+test("onlyItsKill: one statement calling a kill command itself", () => {
+    const n = (t: string): Tok => nameTok(checksum(t), 0);
+    const t = (k: number): Tok => new Tok(k, Buffer.alloc(0), 0);
+    const names = new Map<number, string>();
+    assert.equal(onlyItsKill([n("SK3_KillSkater"), n("nodename"), t(0x07), n("TRG_R"), t(0x01)], names), true);
+    assert.equal(
+        onlyItsKill([t(0x01), n("Skater"), t(0x42), n("KillSkater"), n("Node"), t(0x07), n("X")], names),
+        true,
+    );
+    assert.equal(onlyItsKill([n("TetrisRespawn"), t(0x01)], names), false);
+    assert.equal(
+        onlyItsKill([n("wait"), t(0x01), n("SK3_KillSkater"), n("nodename"), t(0x07), n("TRG_R")], names),
+        false,
+    );
 });

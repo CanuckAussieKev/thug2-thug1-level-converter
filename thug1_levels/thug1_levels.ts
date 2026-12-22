@@ -962,6 +962,9 @@ export function convertLevelNodes(
         if (nodeName instanceof Name) targets.add(nodeName.value);
     }
     let kills = nodes.killCommands(scriptQbs, targets, names);
+    // (round REACH-T1SCRIPTS: THUG1's own kill of each script, before PC-THUG1-1's restarts and TP-76 - the career's kill
+    // zones are THUG1's: thug1_career.ts zoneKills)
+    const sourceKills: ReadonlyMap<number, string> = new Map(kills);
     let made: thug1Port.NodePass | null = null;
     let scripts = new Map<number, Buffer>();
     let extra = "";
@@ -1302,6 +1305,12 @@ export function convertLevelNodes(
         // the career brings those it reaches with their own kill)
         const levelQb = fs.readFileSync(qbPath);
         const levelScripts = new Set(new qb.QbFile(levelQb, `${name}.qb`, true).scripts.keys());
+        const triggeredByNodes = new Set(
+            converted.flatMap((n) => {
+                const t = n.get("TriggerScript");
+                return t instanceof Name ? [t.value] : [];
+            }),
+        );
         career = thug1Career.careerLevel({
             port,
             shared: thug1Career.careerSources(careerPre),
@@ -1313,6 +1322,11 @@ export function convertLevelNodes(
             converted,
             levelScripts,
             ownKills: new Set([...kills.keys()].filter((k) => !levelScripts.has(k))),
+            zoneKills: new Map(
+                [...kills]
+                    .filter(([k]) => levelScripts.has(k) && triggeredByNodes.has(k))
+                    .map(([k, written]): [number, [string, string]] => [k, [sourceKills.get(k) ?? "", written]]),
+            ),
             levelQbScripts: thugproNew.rawScripts(levelQb),
             levelContexts,
             struct,

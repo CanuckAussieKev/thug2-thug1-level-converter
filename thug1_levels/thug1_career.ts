@@ -615,6 +615,10 @@ export interface CareerInput {
     // ownKills) - New Jersey's NJ_Goal_Gaps_Fail2 (`Skater:KillSkater RestartWalking Node=...`), a goal's fail script, was
     // counted as the level's and defined nowhere
     ownKills?: ReadonlySet<number>;
+    // (round REACH-T1SCRIPTS) the kill zones' trigger scripts the free-skate level's .qb writes as its kill pass made them
+    // (nodes.killCommands, then PC-THUG1-1's restarts and TP-76's THUGPRO kill zones): script -> [THUG1's own kill
+    // command line, the line written]
+    zoneKills?: ReadonlyMap<number, readonly [string, string]>;
     // (round T1GOALSCRIPTS) the free-skate level's scripts as its .qb has them (THUG2 bytes): what the career reaches of
     // them is read for the scripts it passes as values (valueScripts)
     levelQbScripts?: ReadonlyMap<number, Buffer>;
@@ -756,6 +760,28 @@ export function freeSkateCutsDown(body: readonly scriptPort.Tok[], names: Readon
         const text = names.get(name);
         return text !== undefined && freeSkateLeavesOut(text) && careerKeeps(name, text);
     });
+}
+
+// (round REACH-T1SCRIPTS) Whether a script is one statement calling a kill command itself (`SK3_KillSkater nodename=X`,
+// `Skater:KillSkater Node=X`): all a kill zone's command carries. THUG1's kill commands (core nodes.ts KILL_COMMANDS).
+const KILL_COMMAND_NAMES: ReadonlySet<number> = new Set(
+    ["SK3_KillSkater", "SK3_KillSkater_Water", "SK3_KillSkater_Pungee", "SK3_Killskater_Finish", "KillSkater"].map(
+        checksum,
+    ),
+);
+const SKATER_NAME = checksum("Skater");
+export function onlyItsKill(body: readonly scriptPort.Tok[], _names: ReadonlyMap<number, string>): boolean {
+    const lines: scriptPort.Tok[][] = [[]];
+    for (const tok of body) {
+        if (scriptPort.EOL.includes(tok.t)) lines.push([]);
+        else lines.at(-1)!.push(tok);
+    }
+    const statements = lines.filter((l) => l.length);
+    if (statements.length !== 1) return false;
+    const [first, second, third] = statements[0]!;
+    const head = first?.name() === SKATER_NAME && second?.t === 0x42 ? third : first;
+    const name = head?.name();
+    return name !== null && name !== undefined && KILL_COMMAND_NAMES.has(name);
 }
 
 // (round T1NJWALK) Whether free skate's translation of a level script rewrites one of its statements for THUG2's ped AI:
@@ -958,6 +984,34 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
     report.push(
         `career: ${regained} of the level's scripts translated again (free skate left out statements the career keeps, or rewrote its people's Ped_InitAI for THUG2's ped AI)`,
     );
+    // (round REACH-T1SCRIPTS; port decisions D-3 / D-144: the careers' kill zones are the source's own) The kill zones'
+    // trigger scripts the free-skate level writes as one kill command - its kill pass keeps the kill, its sound and death
+    // messages and drops the rest; TP-76 puts THUGPRO's kill zone there - are THUG1's own in the career where they differ:
+    // translated again from THUG1's script, its kills kept (ownKills). New Jersey's TRGP_TetrisRespawnerScript runs
+    // TetrisRespawn (wait, a goal panel, `Skater:KillSkater Node=TRG_G_Tetris_RestartNode`); free skate wrote TP-76's empty
+    // kill zone and TetrisRespawn was brought nowhere. One whose kill names no restart stays the kill pass's: THUG2 leaves
+    // a skater killed without one dead (PC-THUG1-1 names it).
+    const zoneScripts = new Set<number>();
+    let zonesKeptForRestart = 0;
+    for (const [k, [own, written]] of input.zoneKills ?? []) {
+        const key = map.get(k) ?? k;
+        const body = levelBodies.get(k);
+        if (body === undefined || roots.some(([r]) => r === key)) continue;
+        if (onlyItsKill(body, names) && own === written) continue;
+        if (!/\b(?:node|nodename)=/i.test(own)) {
+            zonesKeptForRestart++;
+            continue;
+        }
+        provided.delete(key);
+        zoneScripts.add(key);
+        const runners = input.levelContexts?.get(k);
+        for (const c of runners?.size ? runners : new Set<scriptPort.Context>([scriptPort.SKATER]))
+            roots.push([key, c]);
+    }
+    if (zoneScripts.size || zonesKeptForRestart)
+        report.push(
+            `career: ${zoneScripts.size} kill zones' trigger scripts THUG1's own (free skate's kill pass or TP-76 differ); ${zonesKeptForRestart} kept as the kill pass's (THUG1's kill names no restart)`,
+        );
     const rootSet = new Set(roots.map(([r]) => r));
     const nodeNames = new Set([...levelNames, ...careerNames]);
     // (round T1BRING2: THUG1ALL's rule for ped animation commands - kept where every object running the script has the
@@ -1004,7 +1058,7 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
                 provided,
                 objects,
                 components: { [scriptPort.ANY_OBJECT]: anyObject },
-                ownKills: input.ownKills ?? [],
+                ownKills: [...(input.ownKills ?? []), ...zoneScripts],
                 leftOut: [...CAREER_LEFT_OUT.keys()],
                 leftOutPrefixes: CAREER_LEFT_OUT_PREFIXES,
                 keptIn: CAREER_KEPT_IN,

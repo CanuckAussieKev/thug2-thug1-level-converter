@@ -24,6 +24,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as nodes from "thug2-level-converter-core/level_port/nodes.ts";
+import * as pathSpawns from "thug2-level-converter-core/level_port/path_spawns.ts";
 import * as pedRigs from "thug2-level-converter-core/level_port/ped_rigs.ts";
 import * as pedsCars from "thug2-level-converter-core/level_port/peds_cars.ts";
 import * as prx from "thug2-level-converter-core/level_port/prx.ts";
@@ -986,7 +987,55 @@ export function portScripts(
             roots.push([value.value, scriptPort.NONE]);
         }
     }
-    const out = tr.run(roots);
+    // (round REACH-T1SCRIPTS) The scripts THUG2's engine runs on an object from its node's other keys, brought with who
+    // runs them: a waypoint's path script (SpawnObjScript / SwitchObjScript, on what arrives - core path_spawns; kept
+    // for the walkers that can run it, taken off otherwise, as THPS4's and THAW's ports do), a ped waypoint's
+    // RunScriptName, a rigid body's CollideScript... (OBJECT_SCRIPT_KEYS). THUG1's cars' end-of-path scripts (VC's
+    // VC_veh_st*_endpath), its skater peds' path scripts and the snowmen's collide scripts were named on the nodes and
+    // never brought.
+    const usable = (script: number, context: scriptPort.Context): boolean =>
+        tr.scriptAvailable(script) && (!port.thug2.scripts.has(script) || tr.thug2ScriptOk(script, [context]));
+    const spawns = pathSpawns.planSpawns(converted, names, usable);
+    roots.push(...spawns.roots);
+    const spawnsDropped = pathSpawns.dropSpawns(spawns);
+    const objectScripts = pathSpawns.objectScriptRoots(converted);
+    for (const [script, context] of objectScripts) roots.push([script, context]);
+    let out = tr.run(roots);
+    // (round REACH-T1SCRIPTS) A script a brought global's value names - handed to a script that runs it: VC's
+    // `Van_televator goingup_params`, whose `SpawnSound <sound>` runs goingup_params' sound=VC_SFX_ElevatorUndergroundGoingUp01;
+    // a ped's anim list's {script_name=FL_Create_Bottle} - run by an object not known here: brought as the career brings
+    // them (thug1_career.ts), for any of the level's objects, to a fixed point.
+    const rootSet = new Set(roots.map(([r]) => r));
+    for (let round = 0; round < 20; round++) {
+        const more: [number, scriptPort.Context][] = [];
+        const visit = (value: qb.QbValue): void => {
+            if (value instanceof Name) {
+                if (!rootSet.has(value.value) && tr.where.has(value.value) && tr.canBring(value.value)) {
+                    rootSet.add(value.value);
+                    more.push([value.value, scriptPort.ANY_OBJECT]);
+                }
+            } else if (Array.isArray(value)) value.forEach(visit);
+            else if (value instanceof Struct) for (const [, v] of value.entries) visit(v);
+        };
+        for (const g of tr.usedGlobals) {
+            const value = tr.globals.get(g);
+            if (value !== undefined) visit(value);
+        }
+        if (!more.length) break;
+        roots.push(...more);
+        out = tr.run(roots);
+    }
+    const objectScriptsDropped = pathSpawns.dropObjectScripts(
+        converted,
+        (script) => out.has(script) || port.thug2.scripts.has(script) || provided.has(script),
+    );
+    if (made !== null) {
+        made.counts.set("waypoint scripts kept (SpawnObjScript / SwitchObjScript)", spawns.kept);
+        if (spawnsDropped) made.counts.set("waypoint scripts nothing can run (taken off)", spawnsDropped);
+        if (objectScripts.length)
+            made.counts.set("node object scripts (RunScriptName, CollideScript...)", objectScripts.length);
+        if (objectScriptsDropped) made.counts.set("node object scripts not brought (taken off)", objectScriptsDropped);
+    }
     if (made !== null && port.peds !== null && made.ownSexes.size) {
         // (every animation the brought scripts may have THUG1's people play: loaded for them - thug1_peds.ts)
         const globals = new Map<number, qb.QbValue>();

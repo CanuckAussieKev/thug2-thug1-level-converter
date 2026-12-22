@@ -132,10 +132,25 @@ export function* auditInputs(
     }
 }
 
+// (round REACH-T1SCRIPTS) Whether a source script's whole body is DuplicateTrigger (THUG1's classic levels' second gap
+// trigger: it runs the trigger script of the node it links to).
+const DUPLICATE_TRIGGER = qb.checksum("DuplicateTrigger");
+export function onlyDuplicateTrigger(body: readonly { t: number; p: Uint8Array }[] | undefined): boolean {
+    const toks = (body ?? []).filter((t) => t.t !== 0x01 && t.t !== 0x02);
+    return toks.length === 1 && toks[0]!.t === 0x16 && Buffer.from(toks[0]!.p).readUInt32LE(0) === DUPLICATE_TRIGGER;
+}
+
 // The mechanism of a finding, where the default's (by class / file) isn't one.
-export function mechanism(f: Finding): string | null {
+export function mechanism(f: Finding, l?: AuditLevel): string | null {
     const cls = f.what.split("/")[0] ?? "";
     if (f.kind === "lost node" && KEEP_CLASSES.has(cls)) return `${cls}: a kept class, this node not brought`;
+    if (f.kind === "lost script" && l !== undefined) {
+        const def = l.source.defs.get(qb.checksum(f.name));
+        // (PC-THUG1-4, thug1_port.ts resolveDuplicateTriggers: the node is given its link's trigger script - the gap
+        // still runs, the script THUG1 runs it through isn't brought)
+        if (onlyDuplicateTrigger(def?.body))
+            return "a DuplicateTrigger-only script: PC-THUG1-4 gives its node the link's script";
+    }
     return null;
 }
 
@@ -153,7 +168,7 @@ export function main(argv: readonly string[] = process.argv.slice(2)): number {
             yield l;
         }
     };
-    const result = auditLevels(each(), { aliases, mechanism: (f) => mechanism(f) });
+    const result = auditLevels(each(), { aliases, mechanism: (f, l) => mechanism(f, l) });
     return reportAudit(a, result, levels, ALLOW_FILE, reasonOf);
 }
 
