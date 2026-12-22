@@ -43,6 +43,17 @@ reads THUG2's LA and TestLevel scene / collision / textures (and any `--extra Da
 back - they must come out byte-identical - and parses every level file in every THUG1 archive (scenes, collision with
 its BSP trees, textures written back byte-identical, qb files): 333 files.
 
+    node thug1_levels/thug1_reach.ts --staging <thug2>\thug2-decomp-thug1 [--thug2 <THUG2>] [--source <THUG1>]
+        [--engine <the decomp's tools\pipeline\menu_level\engine_started_scripts.json>] [--tsv <f>] [--leftovers <f>]
+        [--gate] [--write-allow] [level ...]
+
+is the reachability audit (core `level_port/reach.ts`): each converted level walked from THUG1's entry points (its
+Levels.qb structure, its story chapters' completion scripts, times of day and goals in chapter_info.qb, nodes created
+at start, restarts and rails, prefixes by THUG2's rule, which is THUG1's) against the convert's output (free skate and
+the story career): what THUG1 reaches and the port doesn't, by mechanism, and the original's leftovers apart. `--gate`
+holds the counts to `thug1_reach_allow.json`; `thug1_reach.test.ts` runs it when THUG1_REACH_STAGING, _THUG2, _THUG1
+(and _ENGINE, with which the counts were taken) are set.
+
 ## THUG1's formats (the differences from THUG2's)
 
 - Archives: `.pre` is THUG2's `.prx` format (version 0xABCD0003, LZSS) - `thug2-level-converter-core/level_port/prx.ts`.

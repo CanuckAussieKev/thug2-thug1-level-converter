@@ -33,6 +33,7 @@
     "thug1_levels/migrate_layouts.ts",
     "thug1_levels/ped_logic_audit.ts",
     "thug1_levels/thug1_levels.ts",
+    "thug1_levels/thug1_reach.ts",
     "thug1_levels/thugpro_compare.ts"
   ],
   "scripts": {

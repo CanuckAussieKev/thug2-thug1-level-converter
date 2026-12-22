@@ -1,0 +1,805 @@
+{
+  "entries": [
+    {
+      "kind": "lost global",
+      "mechanism": "chapter_info global not brought",
+      "max": {
+        "thug1_nj_skateshop": 1
+      },
+      "reason": "GAP: bring the definitions THUG1 runs in the level (chapter_info global not brought)"
+    },
+    {
+      "kind": "lost global",
+      "mechanism": "colormenu global not brought",
+      "max": {
+        "thug1_cas_bedroom": 8,
+        "thug1_nj_skateshop": 8
+      },
+      "reason": "GAP: bring the definitions THUG1 runs in the level (colormenu global not brought)"
+    },
+    {
+      "kind": "lost global",
+      "mechanism": "colormenu: a number constant the port names nowhere (its value written in, or lost)",
+      "max": {
+        "thug1_cas_bedroom": 13,
+        "thug1_nj_skateshop": 13
+      },
+      "reason": "GAP: the translation writes the constant's value in (check), or brings THUG1's global"
+    },
+    {
+      "kind": "lost global",
+      "mechanism": "deck_layers global not brought",
+      "max": {
+        "thug1_nj_skateshop": 10
+      },
+      "reason": "GAP: bring the definitions THUG1 runs in the level (deck_layers global not brought)"
+    },
+    {
+      "kind": "lost global",
+      "mechanism": "decks global not brought",
+      "max": {
+        "thug1_nj_skateshop": 1
+      },
+      "reason": "GAP: bring the definitions THUG1 runs in the level (decks global not brought)"
+    },
+    {
+      "kind": "lost global",
+      "mechanism": "edit_skater global not brought",
+      "max": {
+        "thug1_cas_bedroom": 1,
+        "thug1_nj_skateshop": 1
+      },
+      "reason": "GAP: bring the definitions THUG1 runs in the level (edit_skater global not brought)"
+    },
+    {
+      "kind": "lost global",
+      "mechanism": "edit_skater: a number constant the port names nowhere (its value written in, or lost)",
+      "max": {
+        "thug1_cas_bedroom": 10,
+        "thug1_nj_skateshop": 9
+      },
+      "reason": "GAP: the translation writes the constant's value in (check), or brings THUG1's global"
+    },
+    {
+      "kind": "lost global",
+      "mechanism": "global_flags: a number constant the port names nowhere (its value written in, or lost)",
+      "max": {
+        "fl": 3,
+        "hh": 3,
+        "hi": 3,
+        "nj": 3,
+        "ny": 3,
+        "ru": 3,
+        "sd": 3,
+        "sj": 3,
+        "thug1_nj_skateshop": 12,
+        "vc": 3
+      },
+      "reason": "GAP: the translation writes the constant's value in (check), or brings THUG1's global"
+    },
+    {
+      "kind": "lost global",
+      "mechanism": "goal_descriptions global not brought",
+      "max": {
+        "sd": 1
+      },
+      "reason": "GAP: bring the definitions THUG1 runs in the level (goal_descriptions global not brought)"
+    },
+    {
+      "kind": "lost global",
+      "mechanism": "helper_text global not brought",
+      "max": {
+        "thug1_cas_bedroom": 2,
+        "thug1_nj_skateshop": 2
+      },
+      "reason": "GAP: bring the definitions THUG1 runs in the level (helper_text global not brought)"
+    },
+    {
+      "kind": "lost global",
+      "mechanism": "level global not brought",
+      "max": {
+        "fl": 1,
+        "hh": 2,
+        "ny": 1,
+        "ru": 1,
+        "sd": 2,
+        "sj": 1,
+        "thug1_cas_bedroom": 16,
+        "thug1_nj_skateshop": 2
+      },
+      "reason": "GAP: bring the definitions THUG1 runs in the level (level global not brought)"
+    },
+    {
+      "kind": "lost global",
+      "mechanism": "level: a number constant the port names nowhere (its value written in, or lost)",
+      "max": {
+        "vc": 1
+      },
+      "reason": "GAP: the translation writes the constant's value in (check), or brings THUG1's global"
+    },
+    {
+      "kind": "lost global",
+      "mechanism": "levels global not brought",
+      "max": {
+        "thug1_nj_skateshop": 4
+      },
+      "reason": "GAP: bring the definitions THUG1 runs in the level (levels global not brought)"
+    },
+    {
+      "kind": "lost global",
+      "mechanism": "levels: a number constant the port names nowhere (its value written in, or lost)",
+      "max": {
+        "thug1_nj_skateshop": 4
+      },
+      "reason": "GAP: the translation writes the constant's value in (check), or brings THUG1's global"
+    },
+    {
+      "kind": "lost global",
+      "mechanism": "pro_anims global not brought",
+      "max": {
+        "fl": 5,
+        "hi": 4,
+        "nj": 2,
+        "ny": 4,
+        "ru": 7,
+        "sd": 5,
+        "vc": 3,
+        "vn": 1
+      },
+      "reason": "GAP: bring the definitions THUG1 runs in the level (pro_anims global not brought)"
+    },
+    {
+      "kind": "lost global",
+      "mechanism": "profile_ped global not brought",
+      "max": {
+        "fl": 8,
+        "hi": 3,
+        "hn": 1,
+        "nj": 9,
+        "ny": 4,
+        "ru": 4,
+        "sc2": 3,
+        "sd": 4,
+        "sj": 2,
+        "vc": 5,
+        "vn": 1
+      },
+      "reason": "GAP: bring the definitions THUG1 runs in the level (profile_ped global not brought)"
+    },
+    {
+      "kind": "lost global",
+      "mechanism": "scalingmenu global not brought",
+      "max": {
+        "thug1_cas_bedroom": 10,
+        "thug1_nj_skateshop": 9
+      },
+      "reason": "GAP: bring the definitions THUG1 runs in the level (scalingmenu global not brought)"
+    },
+    {
+      "kind": "lost global",
+      "mechanism": "scalingmenu: a number constant the port names nowhere (its value written in, or lost)",
+      "max": {
+        "thug1_cas_bedroom": 5,
+        "thug1_nj_skateshop": 5
+      },
+      "reason": "GAP: the translation writes the constant's value in (check), or brings THUG1's global"
+    },
+    {
+      "kind": "lost global",
+      "mechanism": "skutils: a number constant the port names nowhere (its value written in, or lost)",
+      "max": {
+        "fl": 1,
+        "hi": 2,
+        "nj": 1,
+        "sj": 1
+      },
+      "reason": "GAP: the translation writes the constant's value in (check), or brings THUG1's global"
+    },
+    {
+      "kind": "lost node",
+      "mechanism": "cas_submesh nodes not brought",
+      "max": {
+        "sj": 1
+      },
+      "reason": "GAP: port every node THUG1 reaches (cas_submesh nodes not brought)"
+    },
+    {
+      "kind": "lost node",
+      "mechanism": "levelobject: a kept class, this node not brought",
+      "max": {
+        "hh": 1
+      },
+      "reason": "GAP: port every node THUG1 reaches (levelobject: a kept class, this node not brought)"
+    },
+    {
+      "kind": "lost script",
+      "mechanism": "allanims script not brought",
+      "max": {
+        "fl": 5,
+        "hh": 3,
+        "hi": 5,
+        "hn": 1,
+        "nj": 7,
+        "ny": 5,
+        "ru": 5,
+        "sc2": 4,
+        "sd": 5,
+        "sj": 4,
+        "vc": 8,
+        "vn": 2
+      },
+      "reason": "GAP: bring the definitions THUG1 runs in the level (allanims script not brought)"
+    },
+    {
+      "kind": "lost script",
+      "mechanism": "cas_parts script not brought",
+      "max": {
+        "thug1_cas_bedroom": 5,
+        "thug1_nj_skateshop": 5
+      },
+      "reason": "GAP: bring the definitions THUG1 runs in the level (cas_parts script not brought)"
+    },
+    {
+      "kind": "lost script",
+      "mechanism": "casmenu script not brought",
+      "max": {
+        "thug1_cas_bedroom": 2,
+        "thug1_nj_skateshop": 1
+      },
+      "reason": "GAP: bring the definitions THUG1 runs in the level (casmenu script not brought)"
+    },
+    {
+      "kind": "lost script",
+      "mechanism": "chapter_info script not brought",
+      "max": {
+        "thug1_cas_bedroom": 6,
+        "thug1_nj_skateshop": 7
+      },
+      "reason": "GAP: bring the definitions THUG1 runs in the level (chapter_info script not brought)"
+    },
+    {
+      "kind": "lost script",
+      "mechanism": "chapter_menu script not brought",
+      "max": {
+        "thug1_nj_skateshop": 2
+      },
+      "reason": "GAP: bring the definitions THUG1 runs in the level (chapter_menu script not brought)"
+    },
+    {
+      "kind": "lost script",
+      "mechanism": "colormenu script not brought",
+      "max": {
+        "thug1_cas_bedroom": 33,
+        "thug1_nj_skateshop": 31
+      },
+      "reason": "GAP: bring the definitions THUG1 runs in the level (colormenu script not brought)"
+    },
+    {
+      "kind": "lost script",
+      "mechanism": "edit_skater script not brought",
+      "max": {
+        "thug1_cas_bedroom": 51,
+        "thug1_nj_skateshop": 33
+      },
+      "reason": "GAP: bring the definitions THUG1 runs in the level (edit_skater script not brought)"
+    },
+    {
+      "kind": "lost script",
+      "mechanism": "gamemenu script not brought",
+      "max": {
+        "thug1_nj_skateshop": 1
+      },
+      "reason": "GAP: bring the definitions THUG1 runs in the level (gamemenu script not brought)"
+    },
+    {
+      "kind": "lost script",
+      "mechanism": "goal_secret_tape script not brought",
+      "max": {
+        "fl": 6,
+        "hh": 6,
+        "hi": 6,
+        "nj": 6,
+        "ny": 6,
+        "ru": 6,
+        "sd": 6,
+        "sj": 6,
+        "vc": 6
+      },
+      "reason": "GAP: bring the definitions THUG1 runs in the level (goal_secret_tape script not brought)"
+    },
+    {
+      "kind": "lost script",
+      "mechanism": "level script not brought",
+      "max": {
+        "fl": 21,
+        "hh": 6,
+        "hi": 25,
+        "hn": 15,
+        "nj": 33,
+        "ny": 26,
+        "ru": 31,
+        "sc2": 29,
+        "sd": 24,
+        "sj": 16,
+        "thug1_cas_bedroom": 63,
+        "thug1_dj": 6,
+        "thug1_nj_skateshop": 8,
+        "thug1_ph": 64,
+        "thug1_sc": 23,
+        "vc": 37,
+        "vn": 58
+      },
+      "reason": "GAP: bring the definitions THUG1 runs in the level (level script not brought)"
+    },
+    {
+      "kind": "lost script",
+      "mechanism": "levels script not brought",
+      "max": {
+        "thug1_nj_skateshop": 5
+      },
+      "reason": "GAP: bring the definitions THUG1 runs in the level (levels script not brought)"
+    },
+    {
+      "kind": "lost script",
+      "mechanism": "scalingmenu script not brought",
+      "max": {
+        "thug1_cas_bedroom": 13,
+        "thug1_nj_skateshop": 13
+      },
+      "reason": "GAP: bring the definitions THUG1 runs in the level (scalingmenu script not brought)"
+    },
+    {
+      "kind": "lost script",
+      "mechanism": "sprites script not brought",
+      "max": {
+        "thug1_nj_skateshop": 1
+      },
+      "reason": "GAP: bring the definitions THUG1 runs in the level (sprites script not brought)"
+    },
+    {
+      "kind": "prefix finds fewer",
+      "mechanism": "prefix finds fewer nodes",
+      "max": {
+        "sj": 1
+      },
+      "reason": "GAP: bring the nodes the prefix finds in THUG1, or list the prefix in the level's string prefixes"
+    },
+    {
+      "kind": "prefix not passed",
+      "mechanism": "prefix user not reached",
+      "max": {
+        "nj": 6,
+        "ru": 4,
+        "sj": 1,
+        "vc": 19
+      },
+      "reason": "GAP: bring the code that passes the prefix in THUG1"
+    },
+    {
+      "kind": "thug2 stands in",
+      "mechanism": "cas_logos: THUG2's definition runs instead",
+      "max": {
+        "thug1_nj_skateshop": 1
+      },
+      "reason": "GAP: run THUG1's definition where it differs from THUG2's (the career's source layer, free skate)"
+    },
+    {
+      "kind": "thug2 stands in",
+      "mechanism": "cas_parts: THUG2's definition runs instead",
+      "max": {
+        "thug1_nj_skateshop": 2
+      },
+      "reason": "GAP: run THUG1's definition where it differs from THUG2's (the career's source layer, free skate)"
+    },
+    {
+      "kind": "thug2 stands in",
+      "mechanism": "cas_skater_f: THUG2's definition runs instead",
+      "max": {
+        "thug1_nj_skateshop": 1
+      },
+      "reason": "GAP: run THUG1's definition where it differs from THUG2's (the career's source layer, free skate)"
+    },
+    {
+      "kind": "thug2 stands in",
+      "mechanism": "cas_skater_m: THUG2's definition runs instead",
+      "max": {
+        "thug1_cas_bedroom": 2,
+        "thug1_nj_skateshop": 2
+      },
+      "reason": "GAP: run THUG1's definition where it differs from THUG2's (the career's source layer, free skate)"
+    },
+    {
+      "kind": "thug2 stands in",
+      "mechanism": "cas_skater_shared: THUG2's definition runs instead",
+      "max": {
+        "thug1_nj_skateshop": 1
+      },
+      "reason": "GAP: run THUG1's definition where it differs from THUG2's (the career's source layer, free skate)"
+    },
+    {
+      "kind": "thug2 stands in",
+      "mechanism": "casutils: THUG2's definition runs instead",
+      "max": {
+        "thug1_nj_skateshop": 1
+      },
+      "reason": "GAP: run THUG1's definition where it differs from THUG2's (the career's source layer, free skate)"
+    },
+    {
+      "kind": "thug2 stands in",
+      "mechanism": "cutscenemenu: THUG2's definition runs instead",
+      "max": {
+        "thug1_nj_skateshop": 1
+      },
+      "reason": "GAP: run THUG1's definition where it differs from THUG2's (the career's source layer, free skate)"
+    },
+    {
+      "kind": "thug2 stands in",
+      "mechanism": "decks: THUG2's definition runs instead",
+      "max": {
+        "thug1_nj_skateshop": 3
+      },
+      "reason": "GAP: run THUG1's definition where it differs from THUG2's (the career's source layer, free skate)"
+    },
+    {
+      "kind": "thug2 stands in",
+      "mechanism": "dialogbox: THUG2's definition runs instead",
+      "max": {
+        "thug1_nj_skateshop": 2
+      },
+      "reason": "GAP: run THUG1's definition where it differs from THUG2's (the career's source layer, free skate)"
+    },
+    {
+      "kind": "thug2 stands in",
+      "mechanism": "edit_skater: THUG2's definition runs instead",
+      "max": {
+        "thug1_nj_skateshop": 1
+      },
+      "reason": "GAP: run THUG1's definition where it differs from THUG2's (the career's source layer, free skate)"
+    },
+    {
+      "kind": "thug2 stands in",
+      "mechanism": "gamemenu: THUG2's definition runs instead",
+      "max": {
+        "thug1_nj_skateshop": 8
+      },
+      "reason": "GAP: run THUG1's definition where it differs from THUG2's (the career's source layer, free skate)"
+    },
+    {
+      "kind": "thug2 stands in",
+      "mechanism": "goal_utilities: THUG2's definition runs instead",
+      "max": {
+        "thug1_nj_skateshop": 2
+      },
+      "reason": "GAP: run THUG1's definition where it differs from THUG2's (the career's source layer, free skate)"
+    },
+    {
+      "kind": "thug2 stands in",
+      "mechanism": "helper_text: THUG2's definition runs instead",
+      "max": {
+        "thug1_nj_skateshop": 3
+      },
+      "reason": "GAP: run THUG1's definition where it differs from THUG2's (the career's source layer, free skate)"
+    },
+    {
+      "kind": "thug2 stands in",
+      "mechanism": "levels: THUG2's definition runs instead",
+      "max": {
+        "thug1_dj": 3,
+        "thug1_nj_skateshop": 3,
+        "thug1_ph": 3,
+        "thug1_sc": 3
+      },
+      "reason": "GAP: run THUG1's definition where it differs from THUG2's (the career's source layer, free skate)"
+    },
+    {
+      "kind": "thug2 stands in",
+      "mechanism": "net: THUG2's definition runs instead",
+      "max": {
+        "thug1_dj": 1,
+        "thug1_ph": 1,
+        "thug1_sc": 1
+      },
+      "reason": "GAP: run THUG1's definition where it differs from THUG2's (the career's source layer, free skate)"
+    },
+    {
+      "kind": "thug2 stands in",
+      "mechanism": "panelmessage: THUG2's definition runs instead",
+      "max": {
+        "thug1_dj": 1,
+        "thug1_ph": 1,
+        "thug1_sc": 1
+      },
+      "reason": "GAP: run THUG1's definition where it differs from THUG2's (the career's source layer, free skate)"
+    },
+    {
+      "kind": "thug2 stands in",
+      "mechanism": "profile_ped: THUG2's definition runs instead",
+      "max": {
+        "fl": 1,
+        "hh": 1,
+        "hi": 1,
+        "nj": 1,
+        "ru": 1,
+        "sd": 1,
+        "sj": 1
+      },
+      "reason": "GAP: run THUG1's definition where it differs from THUG2's (the career's source layer, free skate)"
+    },
+    {
+      "kind": "thug2 stands in",
+      "mechanism": "scalingmenu: THUG2's definition runs instead",
+      "max": {
+        "thug1_nj_skateshop": 13
+      },
+      "reason": "GAP: run THUG1's definition where it differs from THUG2's (the career's source layer, free skate)"
+    },
+    {
+      "kind": "thug2 stands in",
+      "mechanism": "sk4_scripts: THUG2's definition runs instead",
+      "max": {
+        "ru": 1,
+        "thug1_dj": 4,
+        "thug1_ph": 1,
+        "thug1_sc": 2
+      },
+      "reason": "GAP: run THUG1's definition where it differs from THUG2's (the career's source layer, free skate)"
+    },
+    {
+      "kind": "thug2 stands in",
+      "mechanism": "skateshop: THUG2's definition runs instead",
+      "max": {
+        "thug1_nj_skateshop": 2
+      },
+      "reason": "GAP: run THUG1's definition where it differs from THUG2's (the career's source layer, free skate)"
+    },
+    {
+      "kind": "thug2 stands in",
+      "mechanism": "skutils: THUG2's definition runs instead",
+      "max": {
+        "thug1_dj": 3,
+        "thug1_nj_skateshop": 5,
+        "thug1_ph": 4,
+        "thug1_sc": 2
+      },
+      "reason": "GAP: run THUG1's definition where it differs from THUG2's (the career's source layer, free skate)"
+    },
+    {
+      "kind": "thug2 stands in",
+      "mechanism": "sprites: THUG2's definition runs instead",
+      "max": {
+        "thug1_nj_skateshop": 1
+      },
+      "reason": "GAP: run THUG1's definition where it differs from THUG2's (the career's source layer, free skate)"
+    },
+    {
+      "kind": "thug2 stands in",
+      "mechanism": "terrain: THUG2's definition runs instead",
+      "max": {
+        "thug1_dj": 7,
+        "thug1_ph": 7,
+        "thug1_sc": 7
+      },
+      "reason": "GAP: run THUG1's definition where it differs from THUG2's (the career's source layer, free skate)"
+    },
+    {
+      "kind": "thug2 stands in",
+      "mechanism": "thememenu: THUG2's definition runs instead",
+      "max": {
+        "thug1_nj_skateshop": 7
+      },
+      "reason": "GAP: run THUG1's definition where it differs from THUG2's (the career's source layer, free skate)"
+    },
+    {
+      "kind": "thug2 stands in",
+      "mechanism": "themes: THUG2's definition runs instead",
+      "max": {
+        "thug1_nj_skateshop": 3
+      },
+      "reason": "GAP: run THUG1's definition where it differs from THUG2's (the career's source layer, free skate)"
+    },
+    {
+      "kind": "unreached global",
+      "mechanism": "edit_skater: defined in the port, nothing reaches it",
+      "max": {
+        "thug1_cas_bedroom": 1
+      },
+      "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
+    },
+    {
+      "kind": "unreached global",
+      "mechanism": "helper_text: defined in the port, nothing reaches it",
+      "max": {
+        "thug1_cas_bedroom": 7,
+        "thug1_nj_skateshop": 7
+      },
+      "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
+    },
+    {
+      "kind": "unreached global",
+      "mechanism": "profile_ped: defined in the port, nothing reaches it",
+      "max": {
+        "fl": 2,
+        "hh": 1,
+        "hi": 2,
+        "hn": 1,
+        "nj": 3,
+        "ny": 4,
+        "ru": 5,
+        "sc2": 1,
+        "sd": 5,
+        "sj": 1,
+        "vc": 2,
+        "vn": 1
+      },
+      "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
+    },
+    {
+      "kind": "unreached global",
+      "mechanism": "scaling: defined in the port, nothing reaches it",
+      "max": {
+        "fl": 1,
+        "nj": 1,
+        "sc2": 2,
+        "sd": 1
+      },
+      "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
+    },
+    {
+      "kind": "unreached global",
+      "mechanism": "skutils: defined in the port, nothing reaches it",
+      "max": {
+        "fl": 3,
+        "hi": 2,
+        "hn": 1,
+        "nj": 1,
+        "ru": 1,
+        "sc2": 1,
+        "sd": 2,
+        "thug1_ph": 1
+      },
+      "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
+    },
+    {
+      "kind": "unreached node",
+      "mechanism": "levelobject node brought, nothing in the port reaches it",
+      "max": {
+        "fl": 1
+      },
+      "reason": "GAP: the port's entry point for it - the script, prefix or field that creates it in THUG1"
+    },
+    {
+      "kind": "unreached node",
+      "mechanism": "particleobject node brought, nothing in the port reaches it",
+      "max": {
+        "ru": 3
+      },
+      "reason": "GAP: the port's entry point for it - the script, prefix or field that creates it in THUG1"
+    },
+    {
+      "kind": "unreached script",
+      "mechanism": "allanims: defined in the port, nothing reaches it",
+      "max": {
+        "thug1_nj_skateshop": 1
+      },
+      "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
+    },
+    {
+      "kind": "unreached script",
+      "mechanism": "cas_parts: defined in the port, nothing reaches it",
+      "max": {
+        "thug1_cas_bedroom": 1,
+        "thug1_nj_skateshop": 1
+      },
+      "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
+    },
+    {
+      "kind": "unreached script",
+      "mechanism": "edit_skater: defined in the port, nothing reaches it",
+      "max": {
+        "thug1_cas_bedroom": 7,
+        "thug1_nj_skateshop": 1
+      },
+      "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
+    },
+    {
+      "kind": "unreached script",
+      "mechanism": "gamemenu: defined in the port, nothing reaches it",
+      "max": {
+        "thug1_nj_skateshop": 1
+      },
+      "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
+    },
+    {
+      "kind": "unreached script",
+      "mechanism": "goal_utilities: defined in the port, nothing reaches it",
+      "max": {
+        "fl": 1,
+        "hh": 1,
+        "hi": 1,
+        "nj": 1,
+        "ny": 1,
+        "ru": 1,
+        "sd": 1,
+        "sj": 1,
+        "thug1_nj_skateshop": 1,
+        "vc": 1
+      },
+      "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
+    },
+    {
+      "kind": "unreached script",
+      "mechanism": "iniskater_exceptions: defined in the port, nothing reaches it",
+      "max": {
+        "thug1_cas_bedroom": 1,
+        "thug1_nj_skateshop": 1
+      },
+      "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
+    },
+    {
+      "kind": "unreached script",
+      "mechanism": "level: defined in the port, nothing reaches it",
+      "max": {
+        "fl": 1,
+        "thug1_cas_bedroom": 1
+      },
+      "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
+    },
+    {
+      "kind": "unreached script",
+      "mechanism": "level: script of a levelobject node the port never reaches",
+      "max": {
+        "fl": 1
+      },
+      "reason": "GAP: the port's entry point for the levelobject node (what creates it in THUG1)"
+    },
+    {
+      "kind": "unreached script",
+      "mechanism": "level: script of a particleobject node the port never reaches",
+      "max": {
+        "ru": 1
+      },
+      "reason": "GAP: the port's entry point for the particleobject node (what creates it in THUG1)"
+    },
+    {
+      "kind": "unreached script",
+      "mechanism": "memcard: defined in the port, nothing reaches it",
+      "max": {
+        "thug1_cas_bedroom": 2
+      },
+      "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
+    },
+    {
+      "kind": "unreached script",
+      "mechanism": "object: defined in the port, nothing reaches it",
+      "max": {
+        "ru": 1
+      },
+      "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
+    },
+    {
+      "kind": "unreached script",
+      "mechanism": "skateshop: defined in the port, nothing reaches it",
+      "max": {
+        "thug1_cas_bedroom": 2
+      },
+      "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
+    },
+    {
+      "kind": "unreached script",
+      "mechanism": "skutils: defined in the port, nothing reaches it",
+      "max": {
+        "thug1_cas_bedroom": 1
+      },
+      "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
+    },
+    {
+      "kind": "unreached script",
+      "mechanism": "sliderbar: defined in the port, nothing reaches it",
+      "max": {
+        "thug1_cas_bedroom": 2,
+        "thug1_nj_skateshop": 2
+      },
+      "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
+    }
+  ]
+}
