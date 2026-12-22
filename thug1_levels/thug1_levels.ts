@@ -975,8 +975,6 @@ export function convertLevelNodes(
         for (const s of [...port.shared, ...levelSources]) {
             for (const [value, text] of s.names) if (!names.has(value)) names.set(value, text);
         }
-        // (PC-THUG1-4: our own change - port_changes.ts)
-        const duplicates = pc.on("PC-THUG1-4") ? thug1Port.resolveDuplicateTriggers(array, scriptQbs, names) : 0;
         // (collision-only objects that no script moves: a moved one needs a LevelObject, which THUG2 draws from a sector)
         const moved = thug1Port.movedObjects([...port.shared, ...levelSources], port.thug2);
         const collision = files.has(`${base}.col.xbx`)
@@ -988,7 +986,6 @@ export function convertLevelNodes(
               )
             : new Set<number>();
         made = new thug1Port.NodePass(port, array, names, sectors, forced, code, collision);
-        if (duplicates) made.counts.set("DuplicateTrigger nodes given their link's script", duplicates);
         kept = made.kept;
         for (const n of kept) {
             const script = n instanceof Struct ? n.get("TriggerScript") : undefined;

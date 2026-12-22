@@ -766,51 +766,6 @@ export class NodePass {
     }
 }
 
-export function resolveDuplicateTriggers(
-    array: readonly qb.QbValue[],
-    scriptQbs: readonly qb.QbFile[],
-    _names: ReadonlyMap<number, string>,
-): number {
-    // THUG1's classic levels (THPS1 / 2's) give a gap's second trigger sector a trigger script that only calls
-    // DuplicateTrigger: it runs the trigger script of the node it links to (Gap_CO_01 <-> Plane01). Such nodes get that
-    // node's trigger script itself. Returns how many. (THUG2 still has DuplicateTrigger - not as a CFunction but as a
-    // member function of the skater's SkaterGap component, 0x00512CC0 in the reference build, which looks up the linked node's
-    // TriggerScript - so THUGPRO's ports, which keep these scripts, work too; script_port's member table (membersOf)
-    // doesn't see that component's compare chain, so a DuplicateTrigger inside a longer script is still left out.)
-    const duplicate = checksum("DuplicateTrigger");
-    const only = new Set<number>();
-    for (const q of scriptQbs) {
-        for (const [script, lines] of q.scripts) {
-            const calls = lines.filter((line) => line.length);
-            if (calls.length === 1 && calls[0]![0]![0] === 0x16 && scriptPort.u32(calls[0]![0]![1]) === duplicate) {
-                only.add(script);
-            }
-        }
-    }
-    let count = 0;
-    for (const node of array) {
-        const script = node instanceof Struct ? node.get("TriggerScript") : undefined;
-        if (!(node instanceof Struct) || !(script instanceof Name && only.has(script.value))) continue;
-        const links = node.get("Links");
-        let found = false;
-        for (const link of Array.isArray(links) ? links : []) {
-            const other =
-                typeof link === "number" && Number.isInteger(link) && 0 <= link && link < array.length
-                    ? array[link]
-                    : null;
-            const target = other instanceof Struct ? other.get("TriggerScript") : undefined;
-            if (target instanceof Name && !only.has(target.value)) {
-                node.set("TriggerScript", target);
-                count += 1;
-                found = true;
-                break;
-            }
-        }
-        if (!found) node.remove("TriggerScript");
-    }
-    return count;
-}
-
 // (round THUG1ALL) Who runs each script: the nodes whose trigger script reaches it through the calls of the scripts
 // (any script a script names - called, spawned, passed on), NOT_ANIMATED for a script the skater's nodes (runsBy),
 // the level structure's scripts or a kill reach. script -> node names.

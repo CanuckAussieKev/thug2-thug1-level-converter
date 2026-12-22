@@ -145,19 +145,6 @@
     },
     {
       "kind": "lost script",
-      "mechanism": "a DuplicateTrigger-only script: PC-THUG1-4 gives its node the link's script",
-      "max": {
-        "hn": 15,
-        "sc2": 29,
-        "thug1_dj": 6,
-        "thug1_ph": 64,
-        "thug1_sc": 23,
-        "vn": 58
-      },
-      "reason": "GAP: retire PC-THUG1-4 (its port_changes entry in thug2-thugpro-compat thug1_levels.json; its why - the translator cannot see SkaterGap DuplicateTrigger - no longer holds: core thug2_members.ts lists it, src/game/rider/gap_entry.cpp runs it) and bring THUG1's DuplicateTrigger scripts as they are (a user decision: PC-THUG1-4 is a registered change)"
-    },
-    {
-      "kind": "lost script",
       "mechanism": "cas_parts script not brought",
       "max": {
         "thug1_nj_skateshop": 5
