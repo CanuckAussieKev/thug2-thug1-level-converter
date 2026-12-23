@@ -38,6 +38,7 @@ import {
     thug2Resolved,
     valueScripts,
 } from "./thug1_career.ts";
+import { CAREER_ID as PORT_CAREER_ID, STORY_READS } from "./thug1_port.ts";
 
 const n = (text: string): Tok => nameTok(checksum(text), 0);
 const t = (type: number): Tok => new Tok(type, Buffer.alloc(0), 0);
@@ -532,9 +533,12 @@ test("freeSkateCutsDown: a level script free skate cuts statements from that the
             "Name",
         ].map((s) => [checksum(s), s] as [number, string]),
     );
-    // (New Jersey's NJ_VallelyChecker: free skate drops its chapter test, the career answers it)
+    // (round TWIN6: free skate keeps THUG1's chapter reads - thug1_port.ts STORY_READS - so New Jersey's
+    // NJ_VallelyChecker isn't cut down for it)
+    // (still a GoalManager_ name - the prefix's - but kept as the career framework's command)
     assert.equal(freeSkateLeavesOut("GoalManager_GetCurrentChapterAndStage"), true);
-    assert.equal(freeSkateCutsDown([n("GoalManager_GetCurrentChapterAndStage"), t(0x01)], names), true);
+    assert.equal(freeSkateCutsDown([n("GoalManager_GetCurrentChapterAndStage"), t(0x01)], names), false);
+    assert.equal(freeSkateCutsDown([n("GoalManager_GoalIsActive"), t(0x01)], names), true);
     assert.equal(freeSkateCutsDown([n("Create_Panel_Block"), t(0x01)], names), true);
     // (a name as a parameter's key or an argument's value isn't a statement free skate cuts)
     assert.equal(
@@ -598,4 +602,11 @@ test("onlyItsKill: one statement calling a kill command itself", () => {
         onlyItsKill([n("wait"), t(0x01), n("SK3_KillSkater"), n("nodename"), t(0x07), n("TRG_R")], names),
         false,
     );
+});
+
+test("free skate keeps THUG1's story reads as the career framework's command, the career named (round TWIN6, D-51)", () => {
+    assert.equal(STORY_READS.get(checksum("GoalManager_GetCurrentChapterAndStage")), "PortedCareer_GetChapterAndStage");
+    // (the career's own scripts get the same command through STORY_EDITS, without career=)
+    assert.equal(STORY_EDITS.get(checksum("GoalManager_GetCurrentChapterAndStage")), "PortedCareer_GetChapterAndStage");
+    assert.equal(PORT_CAREER_ID, "thug1");
 });

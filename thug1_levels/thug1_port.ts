@@ -97,6 +97,17 @@ export const LEFT_OUT_PREFIXES = [
 // loading; the rule keeps a command only where its runners' animations are loaded.)
 export const KEPT_IN = ["LoadSound", "GoalManager_HasWonGoal"];
 
+// The ported career these levels belong to (the decomp's careers/<id>.json, thug1_career.ts).
+export const CAREER_ID = "thug1";
+// (round TWIN6, port decision D-51: the user, 2026-12-24) THUG1's story reads a level makes outside the career: THUG1's
+// free skate read its goal manager's chapter and stage, loaded with the profile - New Jersey's drivable car, Mike V,
+// the flies, Proset1, Russia's world state. Kept as the career framework's command with the career named, which answers
+// from that career's save (a completed story without one) outside its career mode - the decomp's
+// ported_career_story.h. The career's own scripts get the same command without career= (thug1_career.ts STORY_EDITS).
+export const STORY_READS: ReadonlyMap<number, string> = new Map([
+    [checksum("GoalManager_GetCurrentChapterAndStage"), "PortedCareer_GetChapterAndStage"],
+]);
+
 // Skeletons / animations THUG2's peds use (THUG1's THPS5_human ones aren't loaded by THUG2).
 export const HUMAN = ["THPS6_human", "animload_THPS6_human"] as const;
 
@@ -271,6 +282,23 @@ export class Thug1Translator extends scriptPort.Translator {
     ): scriptPort.Tok[] | null {
         let toks = toksIn;
         const first = toks[0];
+        const story =
+            first !== undefined && first.t === 0x16 && toks.length === 1 ? STORY_READS.get(first.name()!) : undefined;
+        if (first !== undefined && story !== undefined) {
+            this.note(`${this.text(first.name()!)}: the career's story (${story} career=${CAREER_ID})`);
+            const command = checksum(story);
+            const career = checksum(CAREER_ID);
+            const careerKey = checksum("career");
+            if (!this.names.has(command)) this.names.set(command, story);
+            if (!this.names.has(careerKey)) this.names.set(careerKey, "career");
+            if (!this.names.has(career)) this.names.set(career, CAREER_ID);
+            return [
+                scriptPort.nameTok(command, first.i),
+                scriptPort.nameTok(careerKey, first.i),
+                new scriptPort.Tok(0x07, Buffer.alloc(0), first.i),
+                scriptPort.nameTok(career, first.i),
+            ];
+        }
         if (first !== undefined && first.t === 0x16 && ANIM_COMMANDS.has(first.name()!) && this.animCommands !== null) {
             const why = this.animWhy(toks);
             if (why === null) return toks;
