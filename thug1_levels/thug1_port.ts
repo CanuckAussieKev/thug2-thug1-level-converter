@@ -267,6 +267,27 @@ export class Thug1Translator extends scriptPort.Translator {
         return null;
     }
 
+    // (round TWIN7, D-50) A `key=<list>` animation parameter naming one of THUG1's own lists (Ped_InitAI
+    // standing_anims=Skater2_goal_wait - pro_anims.qb's) is kept where every object running the statement is one of
+    // THUG1's own with every animation the list names, through the globals it names (Tombstone_goal_spectate =
+    // Tombstone_goal_wait): THUG1's ped_standing_idle then draws from THUG1's list, as THUG1 did. The animations are
+    // loaded with the people's others (scriptAnims reaches them through the list). Else dropped (core: the default).
+    override animListKept(_key: number, list: number): boolean {
+        const anim = this.animCommands;
+        const script = this.translating;
+        if (anim === null) return false;
+        const runners =
+            this.onTarget !== null ? new Set([this.onTarget]) : script === null ? undefined : anim.runners.get(script);
+        if (runners === undefined || runners.size === 0 || runners.has(NOT_ANIMATED)) return false;
+        const named = listAnims(list, this.globals, anim.isAnim);
+        if (!named.size) return false;
+        for (const r of runners) {
+            const set = anim.anims.get(r);
+            if (set === undefined || [...named].some((a) => !set.has(a))) return false;
+        }
+        return true;
+    }
+
     override thug2ScriptOk(name: number, contexts: Iterable<scriptPort.Context>): boolean {
         const list = [...contexts];
         const text = this.text(name).toLowerCase();
@@ -324,6 +345,28 @@ export class Thug1Translator extends scriptPort.Translator {
         }
         return super.command(toks, contexts, discover);
     }
+}
+
+// (round TWIN7) The animations a list global names, through the globals it names in turn (a global's value read once).
+export function listAnims(
+    list: number,
+    globals: ReadonlyMap<number, qb.QbValue>,
+    isAnim: (name: number) => boolean,
+): Set<number> {
+    const out = new Set<number>();
+    const seen = new Set<number>();
+    const walk = (v: qb.QbValue): void => {
+        if (v instanceof Name) {
+            if (isAnim(v.value)) out.add(v.value);
+            else if (!seen.has(v.value) && globals.has(v.value)) {
+                seen.add(v.value);
+                walk(globals.get(v.value)!);
+            }
+        } else if (Array.isArray(v)) v.forEach(walk);
+        else if (v instanceof Struct) for (const [, x] of v.entries) walk(x);
+    };
+    walk(new Name(list));
+    return out;
 }
 
 // os.walk's files under root as paths relative to it (the walk's order: each folder's files, then its folders).
@@ -1101,18 +1144,28 @@ export function portScripts(
     }
     const keptStarts = new Map<string, string>();
     for (const [key, value] of starts) if (out.has(value)) keptStarts.set(key, qb.nameText(value, names));
-    const worst = [...tr.leftOut].sort((a, b) => b[1] - a[1]);
+    // (a kept anim list is a note, not a statement left out)
+    const leftOutNotes = [...tr.leftOut].filter(([k]) => !k.startsWith("anim list kept: "));
+    const worst = leftOutNotes.sort((a, b) => b[1] - a[1]);
     let bytes = 0;
     for (const code of out.values()) bytes += code.length;
     let leftOutCount = 0;
-    for (const v of tr.leftOut.values()) leftOutCount += v;
+    for (const [, v] of worst) leftOutCount += v;
     const startsText = [...keptStarts].map(([k, v]) => `${k} ${v}`).join(", ") || "no startup / setup script";
+    // (round TWIN7, D-50: THUG1's own anim lists a statement names - kept (animListKept) or dropped, each with its count)
+    const lists = (prefix: string): string =>
+        [...tr.leftOut]
+            .filter(([k]) => k.startsWith(prefix))
+            .sort((a, b) => byCodePoint(a[0], b[0]))
+            .map(([k, v]) => `${k.slice(prefix.length)} x${v}`)
+            .join(", ") || "none";
     const report =
         `scripts: ${out.size} brought along (${bytes} bytes), ${dropped} trigger scripts not; ${startsText}; ` +
         `left out ${leftOutCount} statements: ${worst
             .slice(0, 15)
             .map(([k, v]) => `${k} x${v}`)
-            .join(", ")}`;
+            .join(", ")}\n` +
+        `  anim lists kept: ${lists("anim list kept: ")}; dropped: ${lists("anim list not in THUG2: ")}`;
     return { scripts: out, globalsText: tr.globalsNs(), starts: keptStarts, report, translator: tr };
 }
 
