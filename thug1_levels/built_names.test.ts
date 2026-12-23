@@ -1,5 +1,5 @@
 // (round TWIN7) The level's scripts a name built at run time can be: THUG1's car_begin_driving_run builds
-// "%l_KillVehicles" with the level prefix - New Jersey's NJ_KillVehicles.
+// "%l_KillVehicles" with the level prefix - New Jersey's NJ_KillVehicles (and "NJ_%i" a counter's name: no script).
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checksum } from "thug2-level-converter-core/level_port/qb.ts";
@@ -32,7 +32,7 @@ test("builtNameRoots: a level script a FormatText ChecksumName format text can b
                 name("ReadyLevelScript"),
                 str("%l_KillVehicles"),
             ),
-            script("any_name", name("FormatText"), name("ChecksumName"), Buffer.from([0x07]), name("x"), str("%s")),
+            script("any_name", name("FormatText"), name("ChecksumName"), Buffer.from([0x07]), name("x"), str("NJ_%i")),
         ]),
         ["car_begin_driving_run", "any_name"],
     );
@@ -40,5 +40,6 @@ test("builtNameRoots: a level script a FormatText ChecksumName format text can b
         "NJ_KillVehicles",
         "NJ_Other",
     ]);
-    assert.deepEqual(builtNameRoots([shared, level], [level]), [checksum("NJ_KillVehicles")]);
+    assert.deepEqual(builtNameRoots([shared, level], [level], "NJ"), [checksum("NJ_KillVehicles")]);
+    assert.deepEqual(builtNameRoots([shared, level], [level], "NY"), []);
 });

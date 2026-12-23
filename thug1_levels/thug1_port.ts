@@ -31,7 +31,7 @@ import * as pedsCars from "thug2-level-converter-core/level_port/peds_cars.ts";
 import * as prx from "thug2-level-converter-core/level_port/prx.ts";
 import * as qb from "thug2-level-converter-core/level_port/qb.ts";
 import { checksum, Name, Struct } from "thug2-level-converter-core/level_port/qb.ts";
-import { bodyRefs, builtNamePattern } from "thug2-level-converter-core/level_port/reach.ts";
+import { bodyRefs } from "thug2-level-converter-core/level_port/reach.ts";
 import * as scriptPort from "thug2-level-converter-core/level_port/script_port.ts";
 import { decodeLatin1, hex8 } from "thug2-level-converter-core/lib/text.ts";
 import { type Animal, Thug1Animals, Thug1Skeletons } from "./thug1_animals.ts";
@@ -1089,7 +1089,8 @@ export function portScripts(
     // (round TWIN7) The level's scripts a name built at run time can be (builtNameRoots): THUG1's car_begin_driving_run
     // runs `FormatText ChecksumName=ReadyLevelScript "%l_KillVehicles" l=<level_prefix>` - New Jersey's NJ_KillVehicles,
     // which clears the race pieces and the peds for the drive - and no name reached it
-    const built = builtNameRoots(sources, levelSources);
+    const prefix = struct?.get("level");
+    const built = typeof prefix === "string" && prefix !== "" ? builtNameRoots(sources, levelSources, prefix) : [];
     const builtRoots = built.filter((k) => !roots.some(([r]) => r === k) && tr.canBring(k));
     for (const k of builtRoots) roots.push([k, scriptPort.ANY_OBJECT]);
     if (made !== null && builtRoots.length)
@@ -1305,19 +1306,22 @@ export function levelScriptsNs(
     return parts.join("");
 }
 
-// (round TWIN7) The scripts of `level` a name built at run time can be: each FormatText ChecksumName= format text in any
-// of `sources`' scripts (THUG1's shared files' and the level's), its %-fields any text (core builtNamePattern), matched
-// against the level's script names. A format text of fields only (no letter of its own) builds any name: not used.
-export function builtNameRoots(sources: readonly scriptPort.Source[], level: readonly scriptPort.Source[]): number[] {
-    const formats = new Set<string>();
+// (round TWIN7) The scripts of `level` a name built at run time is: each FormatText ChecksumName= format text in any of
+// `sources`' scripts (THUG1's shared files' and the level's) with its %-fields the level's prefix - the level structure's
+// level= (NJ), what GoalManager_GetLevelPrefix gives: car_begin_driving_run's "%l_KillVehicles" with
+// l=<level_prefix> is New Jersey's NJ_KillVehicles. A field another value fills (a theme's, a counter's) builds names
+// that aren't the level's.
+export function builtNameRoots(
+    sources: readonly scriptPort.Source[],
+    level: readonly scriptPort.Source[],
+    prefix: string,
+): number[] {
+    const built = new Set<number>();
     for (const s of sources)
-        for (const body of s.scripts.values()) for (const f of bodyRefs(body, s.names).built) formats.add(f);
-    const patterns = [...formats].filter((f) => /[A-Za-z]/.test(f.replace(/%[A-Za-z0-9]/g, ""))).map(builtNamePattern);
+        for (const body of s.scripts.values())
+            for (const f of bodyRefs(body, s.names).built)
+                if (/%[A-Za-z0-9]/.test(f)) built.add(checksum(f.replace(/%[A-Za-z0-9]/g, prefix)));
     const out: number[] = [];
-    for (const s of level)
-        for (const k of s.scripts.keys()) {
-            const label = s.names.get(k);
-            if (label !== undefined && patterns.some((p) => p.test(label)) && !out.includes(k)) out.push(k);
-        }
+    for (const s of level) for (const k of s.scripts.keys()) if (built.has(k) && !out.includes(k)) out.push(k);
     return out;
 }
