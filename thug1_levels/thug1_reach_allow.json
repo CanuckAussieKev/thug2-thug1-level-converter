@@ -76,12 +76,6 @@
       "kind": "lost global",
       "mechanism": "level global not brought",
       "max": {
-        "fl": 1,
-        "hh": 2,
-        "ny": 1,
-        "ru": 1,
-        "sd": 2,
-        "sj": 1,
         "thug1_cas_bedroom": 16,
         "thug1_nj_skateshop": 2
       },
@@ -203,7 +197,6 @@
       "kind": "lost script",
       "mechanism": "level script not brought",
       "max": {
-        "fl": 1,
         "thug1_cas_bedroom": 63,
         "thug1_nj_skateshop": 8
       },
@@ -529,21 +522,6 @@
     },
     {
       "kind": "unreached global",
-      "mechanism": "pro_anims: in the career's source scripts, nothing in the port reaches it",
-      "max": {
-        "fl": 5,
-        "hi": 4,
-        "nj": 2,
-        "ny": 4,
-        "ru": 7,
-        "sd": 5,
-        "vc": 3,
-        "vn": 1
-      },
-      "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
-    },
-    {
-      "kind": "unreached global",
       "mechanism": "profile_ped: in the career's source scripts, nothing in the port reaches it",
       "max": {
         "fl": 10,
@@ -605,14 +583,6 @@
         "sj": 1
       },
       "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
-    },
-    {
-      "kind": "unreached node",
-      "mechanism": "levelobject node brought, nothing in the port reaches it",
-      "max": {
-        "fl": 1
-      },
-      "reason": "GAP: the port's entry point for it - the script, prefix or field that creates it in THUG1"
     },
     {
       "kind": "unreached script",
@@ -765,18 +735,9 @@
       "kind": "unreached script",
       "mechanism": "level: defined in the port, nothing reaches it",
       "max": {
-        "fl": 1,
         "thug1_cas_bedroom": 1
       },
       "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
-    },
-    {
-      "kind": "unreached script",
-      "mechanism": "level: script of a levelobject node the port never reaches",
-      "max": {
-        "fl": 1
-      },
-      "reason": "GAP: the port's entry point for the levelobject node (what creates it in THUG1)"
     },
     {
       "kind": "unreached script",
