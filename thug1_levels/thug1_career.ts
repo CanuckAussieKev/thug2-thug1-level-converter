@@ -23,7 +23,7 @@ import * as thug1Cutscenes from "./thug1_cutscenes.ts";
 import * as thug1NewStory from "./thug1_new_story.ts";
 import * as thug1Port from "./thug1_port.ts";
 
-export const CAREER_ID = "thug1";
+export const CAREER_ID = thug1Port.CAREER_ID;
 export const PREFIX = "thug1_";
 // THUG1's story layer: the goal system (goal_utilities, goals\goal_*), the story's tables and stage scripts
 // (chapter_info), its menus (chapter_menu, game_progress_menu, select_sponsor, mapguy), cutscenes (cutscene,
@@ -738,7 +738,9 @@ export function valueScripts(
 // condition's.
 const FREE_LEFT_OUT = new Set([...scriptPort.LEFT_OUT, ...thug1Port.LEFT_OUT.map((n) => n.toLowerCase())]);
 const FREE_PREFIXES = thug1Port.LEFT_OUT_PREFIXES.map((p) => p.toLowerCase());
+// (round TWIN6: free skate keeps THUG1's story reads - thug1_port.ts STORY_READS)
 const FREE_KEPT = new Set(thug1Port.KEPT_IN.map((n) => n.toLowerCase()));
+const FREE_STORY_READS: ReadonlySet<number> = new Set(thug1Port.STORY_READS.keys());
 const CAREER_OUT = new Set([...scriptPort.LEFT_OUT, ...[...CAREER_LEFT_OUT.keys()].map((n) => n.toLowerCase())]);
 const CAREER_PREFIXES = CAREER_LEFT_OUT_PREFIXES.map((p) => p.toLowerCase());
 const CAREER_KEPT = new Set([...CAREER_KEPT_IN, ...STORY_COMMANDS].map((n) => n.toLowerCase()));
@@ -760,7 +762,7 @@ export function freeSkateCutsDown(body: readonly scriptPort.Tok[], names: Readon
         if (before !== undefined && (before.t === 0x07 || before.t === 0x2d)) return false;
         if (after !== undefined && after.t === 0x07) return false;
         const text = names.get(name);
-        return text !== undefined && freeSkateLeavesOut(text) && careerKeeps(name, text);
+        return text !== undefined && !FREE_STORY_READS.has(name) && freeSkateLeavesOut(text) && careerKeeps(name, text);
     });
 }
 
