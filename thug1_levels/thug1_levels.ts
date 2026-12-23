@@ -56,6 +56,7 @@ import * as thug1Career from "./thug1_career.ts";
 import * as thug1Cutscenes from "./thug1_cutscenes.ts";
 import * as thug1Music from "./thug1_music.ts";
 import * as thug1NewStory from "./thug1_new_story.ts";
+import * as thug1Particles from "./thug1_particle_textures.ts";
 import * as thug1Port from "./thug1_port.ts";
 import * as thug1Prefixes from "./thug1_prefixes.ts";
 import { Thug1Sounds } from "./thug1_sounds.ts";
@@ -1103,9 +1104,32 @@ export function convertLevelNodes(
                     `  people's animations the career's scripts play by name, loaded: ${made.ownMore.size - before}`,
                 );
         }
+        // (round OWNPARTICLES, D-153: THUG1's own particle textures the level has loaded in THUG1 - its start-up's list and
+        // the level's own LoadAllParticleTextures -, written beside it as thug1_<name> and loaded by its
+        // LoadAllParticleTextures: thug1_particle_textures.ts)
+        const ownLoads = thug1Particles.writeTextures(
+            [...port.startupParticleLoads, ...thug1Particles.loads(levelSources)],
+            new Set(port.ownParticles.keys()),
+            port.thug1Data,
+            outDir,
+        );
+        if (ownLoads.written.length)
+            report.push(`  particle textures (THUG1's own, as thug1_<name>): ${ownLoads.written.join(", ")}`);
+        if (ownLoads.missing.length)
+            report.push(`  particle textures THUG1 loads without a picture: ${ownLoads.missing.join(", ")}`);
+        const unloaded = [...made.ownParticleTextures].filter(
+            (t) => !ownLoads.written.some((w) => w.toLowerCase() === t.toLowerCase()),
+        );
+        if (unloaded.length)
+            report.push(`  particle objects' textures of THUG1's own the level doesn't load: ${unloaded.join(", ")}`);
         extra =
             ported.globalsText +
-            thug1Port.levelScriptsNs(made, anims, new Set([...scripts.keys(), ...port.thug2.scripts]));
+            thug1Port.levelScriptsNs(
+                made,
+                anims,
+                new Set([...scripts.keys(), ...port.thug2.scripts]),
+                thug1Particles.loadLines(name, ownLoads.written),
+            );
         // (round T1GOALSCRIPTS: THUG1's cameras of the level - its LoadCameras: the goals' intro / start / success
         // cameras - beside the level's files, loaded by the level's LoadCameras as THUG1's own level loads them, in every
         // mode: free skate's scripts play them too, as THPS4's - thug1_cameras.ts)

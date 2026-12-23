@@ -25,6 +25,10 @@
       "types": "./thug1_levels/thug1_cutscenes.ts",
       "default": "./thug1_levels/thug1_cutscenes.js"
     },
+    "./thug1_levels/thug1_particle_textures.ts": {
+      "types": "./thug1_levels/thug1_particle_textures.ts",
+      "default": "./thug1_levels/thug1_particle_textures.js"
+    },
     "./package.json": "./package.json"
   },
   "commands": [

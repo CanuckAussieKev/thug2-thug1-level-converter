@@ -41,7 +41,7 @@ export const IMPLEMENTED: ReadonlyMap<string, string> = new Map([
     ["PC-THUG1-8", "objects whose model or skeleton THUG2 hasn't left out (thug1_port.NodePass)"],
     [
         "PC-THUG1-9",
-        "particles whose texture THUG2 hasn't, moving objects without a sector left out (thug1_port.NodePass)",
+        "particles whose texture neither THUG1 loads nor THUG2 has, moving objects without a sector left out (thug1_port.NodePass; THUG1's own particle textures as thug1_<name> since round OWNPARTICLES)",
     ],
     ["PC-THUG1-10", "peds given THUG2's skeleton, animations and a THUG2 profile (thug1_port.NodePass.pedestrian)"],
     [

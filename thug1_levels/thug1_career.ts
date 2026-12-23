@@ -1070,6 +1070,8 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
                 sounds: port.sounds,
                 auditPart: "career",
                 animCommands,
+                // (round OWNPARTICLES, D-153: THUG1's own particle textures - thug1_particle_textures.ts)
+                renames: port.particleRenames,
             },
         );
         tr = translator;
@@ -1533,6 +1535,7 @@ export function cutsceneQb(
             strictConditions: true,
             sounds: port.sounds,
             auditPart: "career",
+            renames: port.particleRenames,
         },
     );
     const roots: [number, scriptPort.Context][] = [...own.scripts.keys()].map((k) => [k, scriptPort.NONE]);

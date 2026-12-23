@@ -10,7 +10,8 @@
 //              (thug1_peds.ts) - or, where THUG1's model can't be brought, with THUG2's skeleton and animations
 //              (THPS6_human) and a THUG2 profile (THUG1's own name when THUG2 has it); vehicles and game objects whose
 //              model THUG2 has
-//              (Data\models); particle objects whose texture THUG2 has (Data\images\particles). Lights, goal nodes
+//              (Data\models); particle objects of THUG1's own textures (thug1_particle_textures.ts: thug1_<name>) or
+//              whose texture THUG2 has (Data\images\particles). Lights, goal nodes
 //              (GenericNodes other than crowns) and objects of models THUG2 lacks are left out (placeholders: the
 //              Links are indices).
 //   scripts    from the node trigger scripts (the sectors', rails' and proximity nodes' run by the skater, the
@@ -34,6 +35,7 @@ import * as scriptPort from "thug2-level-converter-core/level_port/script_port.t
 import { decodeLatin1, hex8 } from "thug2-level-converter-core/lib/text.ts";
 import { type Animal, Thug1Animals, Thug1Skeletons } from "./thug1_animals.ts";
 import { modelKey, Thug1Models } from "./thug1_models.ts";
+import * as thug1Particles from "./thug1_particle_textures.ts";
 import { Thug1Peds } from "./thug1_peds.ts";
 
 // THUG1's shared script files a level's scripts may be brought along from (besides the level's own .qb files).
@@ -324,6 +326,13 @@ export class Thug1Port {
     private readonly modelRefs = new Map<string, Map<number, string>>();
     readonly assets: pedsCars.Thug2Assets;
     readonly particles: Set<string>;
+    // (round OWNPARTICLES, D-153) THUG1's own particle textures (thug1_particle_textures.ts): THUG1's Data, the loads of
+    // its game scripts (the start-up's permanent list), the textures it loads and names as a texture over all its
+    // scripts - every level's too - by checksum (and by name), and the translators' renames to thug1_<name>
+    readonly thug1Data: string;
+    readonly startupParticleLoads: string[];
+    readonly ownParticles: ReadonlyMap<number, string>;
+    readonly particleRenames: Record<string, string>;
     readonly sounds = new Set<string>();
     readonly skeletons = new Set<number>();
     readonly models = new Set<string>(); // (THUG2's Data\models, and THUGPRO's own models added by the converter)
@@ -388,6 +397,27 @@ export class Thug1Port {
                 if (!(e instanceof RangeError)) throw e;
             }
         }
+        // (round OWNPARTICLES) THUG1's own particle textures, over its game scripts and every level's (Data\pre\<level>.pre's
+        // .qb files)
+        this.thug1Data = path.dirname(path.dirname(qbPre));
+        this.startupParticleLoads = thug1Particles.loads(this.shared);
+        const levelQbs: scriptPort.Source[] = [];
+        for (const pre of fs.readdirSync(path.dirname(qbPre)).sort()) {
+            if (!pre.toLowerCase().endsWith(".pre") || pre.toLowerCase() === path.basename(qbPre).toLowerCase())
+                continue;
+            for (const [name, source] of prx.entries(path.join(path.dirname(qbPre), pre), (n) =>
+                n.toLowerCase().endsWith(".qb"),
+            )) {
+                try {
+                    levelQbs.push(new scriptPort.Source(source, name.toLowerCase(), true));
+                } catch (e) {
+                    if (!(e instanceof RangeError)) throw e;
+                }
+            }
+        }
+        const own = thug1Particles.ownTextures([...this.shared, ...levelQbs]);
+        this.ownParticles = new Map(own.map((n) => [checksum(n), n]));
+        this.particleRenames = thug1Particles.ownTextureRenames([...this.shared, ...levelQbs]);
         this.peds = ownPeds
             ? new Thug1Peds(path.dirname(qbPre), {
                   thug2Globals: this.thug2.globals,
@@ -476,6 +506,9 @@ export class NodePass {
     readonly objects = new Map<number, scriptPort.Context>();
     readonly counts = new Map<string, number>();
     readonly particleTextures = new Set<string>();
+    // (round OWNPARTICLES) the kept particle objects' textures that are THUG1's own (named thug1_<name>: the level loads
+    // them with the rest of THUG1's own - thug1_particle_textures.ts)
+    readonly ownParticleTextures = new Set<string>();
     readonly extraAnims = new Set<string>();
     // THUG1's own people (thug1_peds.ts): the sexes placed (false: men, true: women), the load scripts of their THUG1
     // animation sets (Extra_Anims), the animations their nodes name (DefaultAnimName)
@@ -630,7 +663,21 @@ export class NodePass {
             return s;
         }
         if (cls === "particleobject") {
-            const text = textOf(node.get("Texture"), n).toLowerCase();
+            // (round OWNPARTICLES, D-153: a texture of THUG1's own is THUG1's, thug1_<name> - its level loads it;
+            // otherwise THUG2's of the name, as before)
+            const texture = node.get("Texture");
+            const own = texture instanceof Name ? this.port.ownParticles.get(texture.value) : undefined;
+            if (own !== undefined) {
+                this.ownParticleTextures.add(own);
+                const s = this.whole(node, "particles (THUG1's own texture)");
+                s.set("Texture", new Name(checksum(thug1Particles.ownParticleTextureName(own))));
+                this.names.set(
+                    checksum(thug1Particles.ownParticleTextureName(own)),
+                    thug1Particles.ownParticleTextureName(own),
+                );
+                return s;
+            }
+            const text = textOf(texture, n).toLowerCase();
             if (!this.port.particles.has(text)) return this.leftOut("particles (texture not in THUG2)");
             this.particleTextures.add(text);
             return this.whole(node, "particles");
@@ -927,6 +974,8 @@ export function portScripts(
         wonGoals,
         animCommands,
         rewrites: made === null ? null : ownPedRewrites(made),
+        // (round OWNPARTICLES, D-153: THUG1's own particle textures, thug1_<name> - thug1_particle_textures.ts)
+        renames: port.particleRenames,
     });
     const roots: [number, scriptPort.Context][] = [];
     for (const node of converted) {
@@ -1105,16 +1154,19 @@ export function levelScriptsNs(
     made: NodePass,
     thug1Anims: readonly string[],
     defined: ReadonlySet<number> = new Set(),
+    ownParticleLoads: readonly string[] = [],
 ): string {
     // The load scripts THUG2's load_level runs when the level's .qb has them: the particle textures of the kept
     // particle objects, the peds' extra animations (the THUG1 level's load_level_anims list where THUG2 has them).
     const parts: string[] = [...[...made.ownGlobals].sort((a, b) => byCodePoint(a[0], b[0])).map(([, t]) => t)];
-    if (made.particleTextures.size) {
+    // (round OWNPARTICLES: THUG1's own first - `ownParticleLoads`, thug1_particle_textures.ts loadLines -, then THUG2's of
+    // the particle objects whose texture isn't THUG1's own)
+    if (made.particleTextures.size || ownParticleLoads.length) {
         const loads = [...made.particleTextures]
             .sort(byCodePoint)
             .map((t) => `    LoadParticleTexture "particles\\\\${t}" \n`)
             .join("");
-        parts.push(`script LoadAllParticleTextures {\n${loads}}\n`);
+        parts.push(`script LoadAllParticleTextures {\n${ownParticleLoads.join("")}${loads}}\n`);
     }
     // (the models' gap scripts the level doesn't define: empty - their THUG1 ones are goal scripts)
     for (const [value, text] of [...made.modelRefs].sort((a, b) => a[0] - b[0])) {
