@@ -68,6 +68,14 @@ export function storyRoots(chapterInfo: qb.QbFile, code: string): Root[] {
     return out;
 }
 
+// (round TRIGGERONLY) The level's TriggerScripts list (every TriggerScript its node array names): THUG1's engine never
+// reads it - its PC exe holds neither the name nor its checksum (0x40F3A3C4), in code or data. A script only it names is
+// THUG1's leftover - brought all the same (the list too), its absence a finding.
+export const TRIGGER_SCRIPTS: Root = {
+    key: qb.checksum("TriggerScripts"),
+    why: "the level's TriggerScripts list (THUG1's engine never reads it)",
+};
+
 // The levels of a staging to audit: its levels.json entries with a THUG1 folder (the level's code) - made one at a time
 // (each holds qb.pre's 232 files' definitions: all of them at once run out of memory).
 export function* auditInputs(
@@ -123,10 +131,11 @@ export function* auditInputs(
                 nodeArray: Array.isArray(array) ? array : [],
                 entries,
                 rule: thug2Rule([]),
+                keptLists: [TRIGGER_SCRIPTS],
                 thug2,
                 own: (l) => ownLabels.has(l),
             }),
-            ports: portSides({ staging, level, thug2, career: CAREER_ID, engine }),
+            ports: portSides({ staging, level, thug2, career: CAREER_ID, engine, keptLists: [TRIGGER_SCRIPTS] }),
             levelFile: (l) => ownLabels.has(l),
         };
     }

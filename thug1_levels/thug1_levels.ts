@@ -1023,6 +1023,9 @@ export function convertLevelNodes(
     // (round T1NJGOALS: who runs each of the level's scripts, as free skate found it - the career's translation again of
     // the scripts free skate cut down, thug1_career.ts)
     let levelContexts: ReadonlyMap<number, ReadonlySet<scriptPort.Context>> = new Map();
+    // (round TRIGGERONLY: the scripts free skate brought only for the TriggerScripts list - core keptOnly: nothing runs
+    // them, the career reads the level as if they weren't there and brings its own copy where it runs one)
+    let levelKeptOnly: ReadonlySet<number> = new Set();
     let newScripts: NewScripts | null = null;
     if (port !== null && made !== null) {
         const adds =
@@ -1054,7 +1057,9 @@ export function convertLevelNodes(
         checkRenamed(spawnEdits, scripts, code);
         starts = ported.starts;
         scriptReport = ported.report;
-        levelContexts = ported.translator.contexts;
+        // (round TRIGGERONLY: who runs the scripts - not the TriggerScripts list's scripts nothing runs, core runContexts)
+        levelContexts = ported.translator.runContexts();
+        levelKeptOnly = new Set(ported.translator.keptOnly);
         // (round T1BRING) A kill node's trigger script is no root of free skate's translation (the kill pass writes its kill as a
         // command of the node's own), but the node runs it - as it runs any trigger script, by whoever crosses it. The career
         // translates the level's kill scripts again with the rest of the scripts free skate cut down; without a runner they
@@ -1344,7 +1349,9 @@ export function convertLevelNodes(
         // (round T1GOALSCRIPTS: the scripts the written .qb defines - a kill script no node triggers isn't one of them;
         // the career brings those it reaches with their own kill)
         const levelQb = fs.readFileSync(qbPath);
-        const levelScripts = new Set(new qb.QbFile(levelQb, `${name}.qb`, true).scripts.keys());
+        const levelScripts = new Set(
+            [...new qb.QbFile(levelQb, `${name}.qb`, true).scripts.keys()].filter((s) => !levelKeptOnly.has(s)),
+        );
         const triggeredByNodes = new Set(
             converted.flatMap((n) => {
                 const t = n.get("TriggerScript");

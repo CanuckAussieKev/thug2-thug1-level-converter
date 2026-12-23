@@ -1006,7 +1006,16 @@ export function portScripts(
     const spawnsDropped = pathSpawns.dropSpawns(spawns);
     const objectScripts = pathSpawns.objectScriptRoots(converted);
     for (const [script, context] of objectScripts) roots.push([script, context]);
-    let out = tr.run(roots);
+    // (round TRIGGERONLY: every script of the level's TriggerScripts list, run or not - THUG1's engine never reads the
+    // list; brought with it, a script no kept node runs as THUG1's leftover: core keptRoots)
+    const triggerContexts = new Map<number, scriptPort.Context>();
+    for (const node of converted) {
+        const script = node.get("TriggerScript");
+        if (script instanceof Name && !triggerContexts.has(script.value))
+            triggerContexts.set(script.value, runsBy(node, names));
+    }
+    const kept = tr.keptRoots(scriptPort.TRIGGER_SCRIPTS, triggerContexts);
+    let out = tr.run(roots, kept);
     // (round REACH-T1SCRIPTS) A script a brought global's value names - handed to a script that runs it: VC's
     // `Van_televator goingup_params`, whose `SpawnSound <sound>` runs goingup_params' sound=VC_SFX_ElevatorUndergroundGoingUp01;
     // a ped's anim list's {script_name=FL_Create_Bottle} - run by an object not known here: brought as the career brings
@@ -1029,7 +1038,7 @@ export function portScripts(
         }
         if (!more.length) break;
         roots.push(...more);
-        out = tr.run(roots);
+        out = tr.run(roots, kept);
     }
     const objectScriptsDropped = pathSpawns.dropObjectScripts(
         converted,
