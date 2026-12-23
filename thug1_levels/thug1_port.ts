@@ -31,6 +31,7 @@ import * as pedsCars from "thug2-level-converter-core/level_port/peds_cars.ts";
 import * as prx from "thug2-level-converter-core/level_port/prx.ts";
 import * as qb from "thug2-level-converter-core/level_port/qb.ts";
 import { checksum, Name, Struct } from "thug2-level-converter-core/level_port/qb.ts";
+import { bodyRefs, builtNamePattern } from "thug2-level-converter-core/level_port/reach.ts";
 import * as scriptPort from "thug2-level-converter-core/level_port/script_port.ts";
 import { decodeLatin1, hex8 } from "thug2-level-converter-core/lib/text.ts";
 import { type Animal, Thug1Animals, Thug1Skeletons } from "./thug1_animals.ts";
@@ -1085,6 +1086,14 @@ export function portScripts(
         if (script instanceof Name && !triggerContexts.has(script.value))
             triggerContexts.set(script.value, runsBy(node, names));
     }
+    // (round TWIN7) The level's scripts a name built at run time can be (builtNameRoots): THUG1's car_begin_driving_run
+    // runs `FormatText ChecksumName=ReadyLevelScript "%l_KillVehicles" l=<level_prefix>` - New Jersey's NJ_KillVehicles,
+    // which clears the race pieces and the peds for the drive - and no name reached it
+    const built = builtNameRoots(sources, levelSources);
+    const builtRoots = built.filter((k) => !roots.some(([r]) => r === k) && tr.canBring(k));
+    for (const k of builtRoots) roots.push([k, scriptPort.ANY_OBJECT]);
+    if (made !== null && builtRoots.length)
+        made.counts.set("scripts only a built name reaches (FormatText ChecksumName)", builtRoots.length);
     const kept = tr.keptRoots(scriptPort.TRIGGER_SCRIPTS, triggerContexts);
     let out = tr.run(roots, kept);
     // (round REACH-T1SCRIPTS) A script a brought global's value names - handed to a script that runs it: VC's
@@ -1294,4 +1303,21 @@ export function levelScriptsNs(
     }
     if (anims.length) parts.push(`script load_level_anims {\n${anims.map((a) => `    ${a} \n`).join("")}}\n`);
     return parts.join("");
+}
+
+// (round TWIN7) The scripts of `level` a name built at run time can be: each FormatText ChecksumName= format text in any
+// of `sources`' scripts (THUG1's shared files' and the level's), its %-fields any text (core builtNamePattern), matched
+// against the level's script names. A format text of fields only (no letter of its own) builds any name: not used.
+export function builtNameRoots(sources: readonly scriptPort.Source[], level: readonly scriptPort.Source[]): number[] {
+    const formats = new Set<string>();
+    for (const s of sources)
+        for (const body of s.scripts.values()) for (const f of bodyRefs(body, s.names).built) formats.add(f);
+    const patterns = [...formats].filter((f) => /[A-Za-z]/.test(f.replace(/%[A-Za-z0-9]/g, ""))).map(builtNamePattern);
+    const out: number[] = [];
+    for (const s of level)
+        for (const k of s.scripts.keys()) {
+            const label = s.names.get(k);
+            if (label !== undefined && patterns.some((p) => p.test(label)) && !out.includes(k)) out.push(k);
+        }
+    return out;
 }
