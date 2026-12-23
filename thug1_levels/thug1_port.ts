@@ -37,6 +37,7 @@ import { type Animal, Thug1Animals, Thug1Skeletons } from "./thug1_animals.ts";
 import { modelKey, Thug1Models } from "./thug1_models.ts";
 import * as thug1Particles from "./thug1_particle_textures.ts";
 import { Thug1Peds } from "./thug1_peds.ts";
+import { THUG1_PLATFORM } from "./thug1_platform.ts";
 
 // THUG1's shared script files a level's scripts may be brought along from (besides the level's own .qb files).
 export const SHARED_SOURCES = [
@@ -165,7 +166,8 @@ export class Thug1Translator extends scriptPort.Translator {
         options: Thug1TranslatorOptions = {},
     ) {
         const { sounds, wonGoals, animCommands, ...rest } = options;
-        super(sources, thug2, translatable, nodeNames, allNodeNames, names, rest);
+        // (round PLATFORMTESTS, D-157: THUG1 PC's answers to its platform tests - thug1_platform.ts)
+        super(sources, thug2, translatable, nodeNames, allNodeNames, names, { platform: THUG1_PLATFORM, ...rest });
         this.animCommands = animCommands ?? null;
         this.sounds = new Set(sounds ?? []);
         this.wonGoals = new Set(wonGoals ?? []);
