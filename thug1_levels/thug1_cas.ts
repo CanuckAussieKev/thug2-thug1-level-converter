@@ -16,6 +16,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { findArchive } from "thug2-level-converter-core/level_port/archive_files.ts";
 import { FormatError } from "thug2-level-converter-core/level_port/binio.ts";
 import * as prx from "thug2-level-converter-core/level_port/prx.ts";
 import * as tex from "thug2-level-converter-core/level_port/tex.ts";
@@ -104,7 +105,7 @@ export class Thug1CasFiles {
 
     // A level's own script file (`Levels\<level>\<level>_scripts.qb` in Data\pre\<level>.pre), or null.
     levelScripts(level: string): Buffer | null {
-        const pre = findCaseless(this.data, "pre", `${level}.pre`);
+        const pre = findArchive(this.data, "pre", `${level}.pre`);
         return pre === null ? null : prx.find(pre, path.win32.join("Levels", level, `${level}_scripts.qb`));
     }
 }

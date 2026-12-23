@@ -32,6 +32,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as zlib from "node:zlib";
+import { archiveExists, archivesIn } from "thug2-level-converter-core/level_port/archive_files.ts";
 import { FormatError } from "thug2-level-converter-core/level_port/binio.ts";
 import * as prx from "thug2-level-converter-core/level_port/prx.ts";
 import * as qb from "thug2-level-converter-core/level_port/qb.ts";
@@ -95,7 +96,7 @@ export class Install {
         if (!this.archives.has(key)) {
             const file = path.join(this.root, ...rel.split(/[\\/]/));
             let files: Map<string, Buffer> | null = null;
-            if (fs.existsSync(file)) {
+            if (archiveExists(file)) {
                 files = new Map();
                 for (const [n, d] of prx.entries(file)) files.set(n.toLowerCase().replaceAll("/", "\\"), d);
             }
@@ -246,7 +247,7 @@ function thug2Known(t: scriptPort.Thug2): Set<number> {
         for (const list of Object.values(scriptPort.BY_NAME)) for (const n of list) known.add(qb.checksum(n));
         // (and the commands THUG2's own levels' scripts call: TriggerType, Obj_LockToObject... - its levels' archives)
         const pre = path.join(t.root, "Data", "pre");
-        for (const f of fs.existsSync(pre) ? fs.readdirSync(pre) : []) {
+        for (const f of archivesIn(pre)) {
             if (!/_scripts\.prx$/i.test(f)) continue;
             for (const [, d] of prx.entries(path.join(pre, f), (x) => x.toLowerCase().endsWith(".qb")))
                 for (const code of rawScripts(d).values()) for (const v of scriptUses(code).calls) known.add(v);

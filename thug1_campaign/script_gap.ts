@@ -38,6 +38,7 @@ import * as childProcess from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { parseArgs } from "node:util";
+import { archivesIn, findArchive } from "thug2-level-converter-core/level_port/archive_files.ts";
 import * as prx from "thug2-level-converter-core/level_port/prx.ts";
 import { checksum, type Token, tokens } from "thug2-level-converter-core/level_port/qb.ts";
 import { NAMED_MEMBERS, TABLE_MEMBERS } from "thug2-level-converter-core/level_port/thug2_members.ts";
@@ -450,7 +451,7 @@ export function readThug2(game: string, cfuncsCsv: string, exe: string): Thug2 {
     if (pre === null) exitWith(`${game}: no Data\\pre`);
     const global = new ScriptSet();
     const all = new ScriptSet();
-    const qbPrx = findCaseless(pre, "qb_scripts.prx");
+    const qbPrx = findArchive(pre, "qb_scripts.prx");
     if (qbPrx === null) exitWith(`${game}: no Data\\pre\\qb_scripts.prx`);
     const loose = findCaseless(game, "Data", "scripts");
     const seen = new Set<string>();
@@ -462,10 +463,7 @@ export function readThug2(game: string, cfuncsCsv: string, exe: string): Thug2 {
         }
         all.add(name, data);
     }
-    for (const a of fs
-        .readdirSync(pre)
-        .filter((f) => f.toLowerCase().endsWith(".prx"))
-        .sort()) {
+    for (const a of archivesIn(pre, ".prx").sort()) {
         if (a.toLowerCase() === "qb_scripts.prx") continue;
         for (const [name, data] of qbFiles(path.join(pre, a))) all.add(name, data);
     }

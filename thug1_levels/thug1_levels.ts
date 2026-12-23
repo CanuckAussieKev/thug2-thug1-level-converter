@@ -1732,7 +1732,7 @@ export function cmdConvert(args: Args): void {
     }
     print(report.join("\n"));
     print(`wrote ${out} (${manifest.levels.length} levels)`);
-    print(staging.installHint(out));
+    for (const line of staging.finish(out)) print(line);
 }
 
 // (round T1CUT) What the levels' careers need of the cutscenes.

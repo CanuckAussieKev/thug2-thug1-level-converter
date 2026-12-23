@@ -27,6 +27,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { archiveExists } from "thug2-level-converter-core/level_port/archive_files.ts";
 import * as colCheck from "thug2-level-converter-core/level_port/col_check.ts";
 import * as prx from "thug2-level-converter-core/level_port/prx.ts";
 import * as qb from "thug2-level-converter-core/level_port/qb.ts";
@@ -85,7 +86,7 @@ interface TheirLevel {
 
 export function thugproLevels(thugpro: string): TheirLevel[] {
     const archive = path.join(thugpro, "data", "pre", "thugpro_qb.prx");
-    const data = fs.existsSync(archive) ? prx.find(archive, "qb\\game\\levels.qb") : null;
+    const data = archiveExists(archive) ? prx.find(archive, "qb\\game\\levels.qb") : null;
     if (data === null) return [];
     const q = new qb.QbFile(data, "Levels.qb", true);
     const out: TheirLevel[] = [];
@@ -176,7 +177,7 @@ export function compare(
     const [oursArray, names] = nodeArray(fs.readFileSync(oursQb), oursQb);
     const oursQbFile = new qb.QbFile(fs.readFileSync(oursQb), oursQb, true);
     const scripts = path.join(thugpro, "data", "pre", `${key}_scripts.prx`);
-    if (!fs.existsSync(scripts)) {
+    if (!archiveExists(scripts)) {
         out.error = `THUGPRO's ${them.loadText} (game=${them.game}) is THUG2's own level, not a port (no ${key}_scripts.prx)`;
         return out;
     }
@@ -337,7 +338,7 @@ function portKeys(thug1: string, thugpro: string, codes: readonly string[]): Map
     for (const code of codes) {
         const nm = structs.get(code.toLowerCase())?.get("name");
         const them = theirLevel(all, code, typeof nm === "string" ? nm : "");
-        if (them && fs.existsSync(path.join(thugpro, "data", "pre", `${them.level}_scripts.prx`)))
+        if (them && archiveExists(path.join(thugpro, "data", "pre", `${them.level}_scripts.prx`)))
             out.set(code, them.level);
     }
     return out;
