@@ -31,6 +31,7 @@ import * as pedsCars from "thug2-level-converter-core/level_port/peds_cars.ts";
 import * as prx from "thug2-level-converter-core/level_port/prx.ts";
 import * as qb from "thug2-level-converter-core/level_port/qb.ts";
 import { checksum, Name, Struct } from "thug2-level-converter-core/level_port/qb.ts";
+import { bodyRefs } from "thug2-level-converter-core/level_port/reach.ts";
 import * as scriptPort from "thug2-level-converter-core/level_port/script_port.ts";
 import { decodeLatin1, hex8 } from "thug2-level-converter-core/lib/text.ts";
 import { type Animal, Thug1Animals, Thug1Skeletons } from "./thug1_animals.ts";
@@ -267,6 +268,27 @@ export class Thug1Translator extends scriptPort.Translator {
         return null;
     }
 
+    // (round TWIN7, D-50) A `key=<list>` animation parameter naming one of THUG1's own lists (Ped_InitAI
+    // standing_anims=Skater2_goal_wait - pro_anims.qb's) is kept where every object running the statement is one of
+    // THUG1's own with every animation the list names, through the globals it names (Tombstone_goal_spectate =
+    // Tombstone_goal_wait): THUG1's ped_standing_idle then draws from THUG1's list, as THUG1 did. The animations are
+    // loaded with the people's others (scriptAnims reaches them through the list). Else dropped (core: the default).
+    override animListKept(_key: number, list: number): boolean {
+        const anim = this.animCommands;
+        const script = this.translating;
+        if (anim === null) return false;
+        const runners =
+            this.onTarget !== null ? new Set([this.onTarget]) : script === null ? undefined : anim.runners.get(script);
+        if (runners === undefined || runners.size === 0 || runners.has(NOT_ANIMATED)) return false;
+        const named = listAnims(list, this.globals, anim.isAnim);
+        if (!named.size) return false;
+        for (const r of runners) {
+            const set = anim.anims.get(r);
+            if (set === undefined || [...named].some((a) => !set.has(a))) return false;
+        }
+        return true;
+    }
+
     override thug2ScriptOk(name: number, contexts: Iterable<scriptPort.Context>): boolean {
         const list = [...contexts];
         const text = this.text(name).toLowerCase();
@@ -324,6 +346,28 @@ export class Thug1Translator extends scriptPort.Translator {
         }
         return super.command(toks, contexts, discover);
     }
+}
+
+// (round TWIN7) The animations a list global names, through the globals it names in turn (a global's value read once).
+export function listAnims(
+    list: number,
+    globals: ReadonlyMap<number, qb.QbValue>,
+    isAnim: (name: number) => boolean,
+): Set<number> {
+    const out = new Set<number>();
+    const seen = new Set<number>();
+    const walk = (v: qb.QbValue): void => {
+        if (v instanceof Name) {
+            if (isAnim(v.value)) out.add(v.value);
+            else if (!seen.has(v.value) && globals.has(v.value)) {
+                seen.add(v.value);
+                walk(globals.get(v.value)!);
+            }
+        } else if (Array.isArray(v)) v.forEach(walk);
+        else if (v instanceof Struct) for (const [, x] of v.entries) walk(x);
+    };
+    walk(new Name(list));
+    return out;
 }
 
 // os.walk's files under root as paths relative to it (the walk's order: each folder's files, then its folders).
@@ -1042,6 +1086,15 @@ export function portScripts(
         if (script instanceof Name && !triggerContexts.has(script.value))
             triggerContexts.set(script.value, runsBy(node, names));
     }
+    // (round TWIN7) The level's scripts a name built at run time can be (builtNameRoots): THUG1's car_begin_driving_run
+    // runs `FormatText ChecksumName=ReadyLevelScript "%l_KillVehicles" l=<level_prefix>` - New Jersey's NJ_KillVehicles,
+    // which clears the race pieces and the peds for the drive - and no name reached it
+    const prefix = struct?.get("level");
+    const built = typeof prefix === "string" && prefix !== "" ? builtNameRoots(sources, levelSources, prefix) : [];
+    const builtRoots = built.filter((k) => !roots.some(([r]) => r === k) && tr.canBring(k));
+    for (const k of builtRoots) roots.push([k, scriptPort.ANY_OBJECT]);
+    if (made !== null && builtRoots.length)
+        made.counts.set("scripts only a built name reaches (FormatText ChecksumName)", builtRoots.length);
     const kept = tr.keptRoots(scriptPort.TRIGGER_SCRIPTS, triggerContexts);
     let out = tr.run(roots, kept);
     // (round REACH-T1SCRIPTS) A script a brought global's value names - handed to a script that runs it: VC's
@@ -1101,18 +1154,28 @@ export function portScripts(
     }
     const keptStarts = new Map<string, string>();
     for (const [key, value] of starts) if (out.has(value)) keptStarts.set(key, qb.nameText(value, names));
-    const worst = [...tr.leftOut].sort((a, b) => b[1] - a[1]);
+    // (a kept anim list is a note, not a statement left out)
+    const leftOutNotes = [...tr.leftOut].filter(([k]) => !k.startsWith("anim list kept: "));
+    const worst = leftOutNotes.sort((a, b) => b[1] - a[1]);
     let bytes = 0;
     for (const code of out.values()) bytes += code.length;
     let leftOutCount = 0;
-    for (const v of tr.leftOut.values()) leftOutCount += v;
+    for (const [, v] of worst) leftOutCount += v;
     const startsText = [...keptStarts].map(([k, v]) => `${k} ${v}`).join(", ") || "no startup / setup script";
+    // (round TWIN7, D-50: THUG1's own anim lists a statement names - kept (animListKept) or dropped, each with its count)
+    const lists = (prefix: string): string =>
+        [...tr.leftOut]
+            .filter(([k]) => k.startsWith(prefix))
+            .sort((a, b) => byCodePoint(a[0], b[0]))
+            .map(([k, v]) => `${k.slice(prefix.length)} x${v}`)
+            .join(", ") || "none";
     const report =
         `scripts: ${out.size} brought along (${bytes} bytes), ${dropped} trigger scripts not; ${startsText}; ` +
         `left out ${leftOutCount} statements: ${worst
             .slice(0, 15)
             .map(([k, v]) => `${k} x${v}`)
-            .join(", ")}`;
+            .join(", ")}\n` +
+        `  anim lists kept: ${lists("anim list kept: ")}; dropped: ${lists("anim list not in THUG2: ")}`;
     return { scripts: out, globalsText: tr.globalsNs(), starts: keptStarts, report, translator: tr };
 }
 
@@ -1241,4 +1304,24 @@ export function levelScriptsNs(
     }
     if (anims.length) parts.push(`script load_level_anims {\n${anims.map((a) => `    ${a} \n`).join("")}}\n`);
     return parts.join("");
+}
+
+// (round TWIN7) The scripts of `level` a name built at run time is: each FormatText ChecksumName= format text in any of
+// `sources`' scripts (THUG1's shared files' and the level's) with its %-fields the level's prefix - the level structure's
+// level= (NJ), what GoalManager_GetLevelPrefix gives: car_begin_driving_run's "%l_KillVehicles" with
+// l=<level_prefix> is New Jersey's NJ_KillVehicles. A field another value fills (a theme's, a counter's) builds names
+// that aren't the level's.
+export function builtNameRoots(
+    sources: readonly scriptPort.Source[],
+    level: readonly scriptPort.Source[],
+    prefix: string,
+): number[] {
+    const built = new Set<number>();
+    for (const s of sources)
+        for (const body of s.scripts.values())
+            for (const f of bodyRefs(body, s.names).built)
+                if (/%[A-Za-z0-9]/.test(f)) built.add(checksum(f.replace(/%[A-Za-z0-9]/g, prefix)));
+    const out: number[] = [];
+    for (const s of level) for (const k of s.scripts.keys()) if (built.has(k) && !out.includes(k)) out.push(k);
+    return out;
 }
