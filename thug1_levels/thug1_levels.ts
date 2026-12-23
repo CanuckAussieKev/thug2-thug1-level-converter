@@ -1107,9 +1107,11 @@ export function convertLevelNodes(
         // (round OWNPARTICLES, D-153: THUG1's own particle textures the level has loaded in THUG1 - its start-up's list and
         // the level's own LoadAllParticleTextures -, written beside it as thug1_<name> and loaded by its
         // LoadAllParticleTextures: thug1_particle_textures.ts)
+        // (and, round ENGINEPARTICLES - D-155 -, the ones THUG2's engine draws by name: the weather's)
+        const levelLoads = [...port.startupParticleLoads, ...thug1Particles.loads(levelSources)];
         const ownLoads = thug1Particles.writeTextures(
-            [...port.startupParticleLoads, ...thug1Particles.loads(levelSources)],
-            new Set(port.ownParticles.keys()),
+            levelLoads,
+            thug1Particles.fileTextures(levelLoads, port.ownParticles.values()),
             port.thug1Data,
             outDir,
         );

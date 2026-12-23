@@ -16,15 +16,19 @@
 // LoadAllParticleTextures - the start-up's list and the level's own, as THUG1 had them loaded in the level - and every
 // THUG1 reference renamed (ownTextureRenames: the level's, the career's and the skater layer's translators; a
 // ParticleObject's Texture - thug1_port.ts NodePass). The textures are the ones THUG1 loads AND names as a texture
-// (core ownParticleTextureNames): snow, splash, blood_01 and the skid trails are named by no script - THUG1's engine
-// drew them (the weather, the skid marks), as THUG2's engine draws THUG2's - and `snow` is also a Create-a-Skater
-// part's desc_id and a rain mode in THUG1's scripts, which a rename would break.
+// (core ownParticleTextureNames) - blood_01 and the skid trails among them since round ENGINEPARTICLES (D-155): their
+// bails' and ground tricks' TextureSplat name="blood_01" / Name="skidtrail" name them by a string. Snow and splash are
+// named by no script - THUG1's engine drew them, the weather's (THUG1.exe 0x004AC9D0), as THUG2's engine draws THUG2's -
+// and `snow` is also a Create-a-Skater part's desc_id and a rain mode in THUG1's scripts, which a rename would break:
+// they are written and loaded as thug1_<name> too, not renamed (fileTextures: core ENGINE_PARTICLE_TEXTURES), and the
+// engine draws them in a THUG1 level as THUG1's own (the level structure's source_game).
 
 import * as fs from "node:fs";
 import * as path from "node:path";
 import {
     loadName,
     ownParticleTexture,
+    ownParticleTextureFiles,
     ownParticleTextureNames,
     ownParticleTextureRenames,
     type ParticleSource,
@@ -52,6 +56,12 @@ export function ownTextures(sources: readonly ParticleSource[]): string[] {
 // The translators' renames for THUG1's own particle textures (core ownParticleTextureRenames).
 export function ownTextureRenames(sources: readonly ParticleSource[]): Record<string, string> {
     return ownParticleTextureRenames(GAME, ownTextures(sources));
+}
+
+// (round ENGINEPARTICLES) The textures a level writes and loads as THUG1's own, of its loads: its own textures and the
+// ones THUG2's engine draws by name (core ownParticleTextureFiles) - by checksum, for writeTextures.
+export function fileTextures(levelLoads: readonly string[], own: Iterable<string>): Set<number> {
+    return new Set(ownParticleTextureFiles(levelLoads, own).map((n) => checksum(n)));
 }
 
 // THUG1's picture of a load (Data\images\<path>.img), or null.
