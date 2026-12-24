@@ -516,11 +516,15 @@ export function levelFiles(args: { thug1: string }, code: string): Files {
     return files;
 }
 
-export function levelStructs(args: { thug1: string }): Map<string, Struct> {
-    // THUG1's Levels.qb (in qb.pre): its level structures by their level= name.
+// THUG1's Levels.qb (in qb.pre).
+export function levelsQb(args: { thug1: string }): qb.QbFile {
     const data = prx.find(prePath(args, "qb.pre")!, "scripts\\game\\levels.qb");
     if (data === null) throw new TypeError("qb.pre: scripts\\game\\levels.qb not found");
-    const q = new qb.QbFile(data, "Levels.qb", true);
+    return new qb.QbFile(data, "Levels.qb", true);
+}
+
+export function levelStructs(args: { thug1: string }, q: qb.QbFile = levelsQb(args)): Map<string, Struct> {
+    // THUG1's Levels.qb (in qb.pre): its level structures by their level= name.
     const found = new Map<string, Struct>();
     for (const [, value] of q.globals) {
         if (value instanceof Struct) {
@@ -1463,7 +1467,8 @@ export function cmdConvert(args: Args): void {
     const out = args.out || path.join(args.thug2, STAGING);
     args.ns = requireNs(args.ns); // (--ns, NEVERSCRIPT, ... or `npx thug2-neverscript fetch` - lib/neverscript.ts)
     if (!prePath(args, "qb.pre")) exitWith(`${args.thug1}: THUG1's Data\\pre not found`);
-    const structs = levelStructs(args);
+    const levelsFile = levelsQb(args);
+    const structs = levelStructs(args, levelsFile);
     setCompat(args.compat, !args.noThugproNew, !args.noPortChanges);
     // (round THUG1CAREER) the career's source conversion (D-144) names its levels as the converted levels it is the
     // career layer of (THUGPRO's hh for THUG1's SE): the folder and Load_ script are the level's identity, not its content
@@ -1712,6 +1717,11 @@ export function cmdConvert(args: Args): void {
         };
         for (const [k, v] of starts) entry[k] = v; // (startup_script / setup_script / goals_script: THUG1's own, brought along)
         if (moreQbs.length) entry.more_level_qbs = moreQbs;
+        // (round T3INTRO3) THUG1's career level of the load: its load_level's `CareerStartLevel level=<level_number>` (in
+        // every mode - THUG.exe 0x00534A50 -> 0x00519EB0, the career module's +0x5C4), which its CareerLevelIs
+        // (0x00534A80) answers by - the engine's state, set from the level structure (core ported_levels.ts)
+        const careerLevel = portedLevels.structureCareerLevel(struct, levelsFile);
+        if (careerLevel !== null) entry.source_career_level = careerLevel;
         manifest.levels.push(entry);
     }
     portedLevels.writeManifest(path.join(out, portedLevels.MANIFEST), manifest);
