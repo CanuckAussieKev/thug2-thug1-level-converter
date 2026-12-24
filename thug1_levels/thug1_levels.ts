@@ -57,6 +57,7 @@ import * as thug1Cutscenes from "./thug1_cutscenes.ts";
 import * as thug1Music from "./thug1_music.ts";
 import * as thug1NewStory from "./thug1_new_story.ts";
 import * as thug1Particles from "./thug1_particle_textures.ts";
+import * as thug1Pause from "./thug1_pause.ts";
 import * as thug1Port from "./thug1_port.ts";
 import * as thug1Prefixes from "./thug1_prefixes.ts";
 import { Thug1Sounds } from "./thug1_sounds.ts";
@@ -1137,6 +1138,13 @@ export function convertLevelNodes(
                 new Set([...scripts.keys(), ...port.thug2.scripts]),
                 thug1Particles.loadLines(name, ownLoads.written),
             );
+        // (round FSPAUSE: THUG1's own pause list in free skate - thug1_pause.ts levelPause, core level_pause.ts; the items
+        // the port has no system for named)
+        const pause = thug1Pause.levelPause(port.shared, name, (n) => qb.nameText(n, names));
+        if (pause !== null) {
+            extra += thug1Pause.levelPauseNs(pause, (n) => qb.nameText(n, names));
+            if (pause.unmapped.length) report.push(`  pause items not made: ${pause.unmapped.join(", ")}`);
+        }
         // (round T1GOALSCRIPTS: THUG1's cameras of the level - its LoadCameras: the goals' intro / start / success
         // cameras - beside the level's files, loaded by the level's LoadCameras as THUG1's own level loads them, in every
         // mode: free skate's scripts play them too, as THPS4's - thug1_cameras.ts)

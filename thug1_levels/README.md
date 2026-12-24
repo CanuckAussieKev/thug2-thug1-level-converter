@@ -80,6 +80,10 @@ holds the counts to `thug1_reach_allow.json`; `thug1_reach.test.ts` runs it when
   becomes THUG2's `SK3_KillSkater(_Water)` with the call's restart (`nodename=`), messages, colour and `Bail` /
   `NoMessage`; `skater:KillSkater` too. A script that does other work besides killing (Florida's
   FL_Special_MissedCones: Kill / Create the cones, GoalManager_LoseGoal) is ported as it is, not as a kill zone.
+- The pause menu in free skate (`thug1_pause.ts`, round FSPAUSE): THUG1's own list - gamemenu.qb's create_pause_menu evaluated
+  for free skate by thug2-level-converter-core's level_pause.ts (freeSkatePause) and written into the level's .qb as
+  `ported_level_pause_list`, which the content pipeline's pause menu builds in the new front end: Continue, Change level, Edit Skater/Tricks as YOUR OPTIONS, Options, View Gaps, the tools, Quit; Save Game, Goto Restart, Debug Menu and Test Menu are not made
+  (named in the convert report's `pause items not made`).
 - The level's life (`thug1_port.ts`; `--static` leaves it out): THUG1's nodes are THUG2's predecessors, so they are
   kept nearly whole - waypoints, ledges / ladders (ClimbingNode), proximity nodes, sound emitters; LevelObjects as
   LevelObjects (moving and bouncy: cones, trash cans, chairs, with their rigid body settings); peds as THUG1's own
