@@ -527,6 +527,7 @@ test("freeSkateCutsDown: a level script free skate cuts statements from that the
         [
             "GoalManager_GetCurrentChapterAndStage",
             "GoalManager_GoalIsActive",
+            "GoalManager_GoalFlagSet",
             "IsAlive",
             "Kill",
             "Create_Panel_Block",
@@ -538,7 +539,9 @@ test("freeSkateCutsDown: a level script free skate cuts statements from that the
     // (still a GoalManager_ name - the prefix's - but kept as the career framework's command)
     assert.equal(freeSkateLeavesOut("GoalManager_GetCurrentChapterAndStage"), true);
     assert.equal(freeSkateCutsDown([n("GoalManager_GetCurrentChapterAndStage"), t(0x01)], names), false);
-    assert.equal(freeSkateCutsDown([n("GoalManager_GoalIsActive"), t(0x01)], names), true);
+    // (round DROPROWS: free skate keeps THUG2's named-goal tests - thug1_port.ts KEPT_IN - GoalFlagSet it still cuts)
+    assert.equal(freeSkateCutsDown([n("GoalManager_GoalIsActive"), t(0x01)], names), false);
+    assert.equal(freeSkateCutsDown([n("GoalManager_GoalFlagSet"), t(0x01)], names), true);
     assert.equal(freeSkateCutsDown([n("Create_Panel_Block"), t(0x01)], names), true);
     // (a name as a parameter's key or an argument's value isn't a statement free skate cuts)
     assert.equal(
