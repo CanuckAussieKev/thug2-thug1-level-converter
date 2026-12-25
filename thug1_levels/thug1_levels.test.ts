@@ -249,3 +249,12 @@ test("notOutsideNetGames: THUGPRO's edits to a node absent in net games left out
     assert.deepEqual(Object.keys(edits.node_values ?? {}), ["Back"]);
     assert.deepEqual(left.sort(), ["TP-32 Tape", "TP-34 Rail", "TP-34 Tape", "TP-35 Dog"]);
 });
+
+test("(round DROPROWS) free skate keeps THUG2's named-goal tests GoalIsActive / GoalExists, never GoalFlagSet", async () => {
+    // (left out, `if NOT GoalManager_GoalIsActive name=fl_goal_gaps` was decided false - Florida's bridge arms never
+    // moved; GoalFlagSet reads a missing goal through null in THUG2, 0x005597C0)
+    const port = await import("./thug1_port.ts");
+    assert.ok(port.KEPT_IN.includes("GoalManager_GoalIsActive"));
+    assert.ok(port.KEPT_IN.includes("GoalManager_GoalExists"));
+    assert.ok(!port.KEPT_IN.includes("GoalManager_GoalFlagSet"));
+});

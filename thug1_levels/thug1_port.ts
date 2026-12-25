@@ -96,7 +96,13 @@ export const LEFT_OUT_PREFIXES = [
 // not `GotParam thps3_port_never` - round TPGOALS; PC-THUG1-22's goals counted as won still say true).
 // (Obj_PlayAnim & co: kept only by the AnimCommands rule below - an animation the level doesn't load crashed Hawaii
 // loading; the rule keeps a command only where its runners' animations are loaded.)
-export const KEPT_IN = ["LoadSound", "GoalManager_HasWonGoal"];
+// (round DROPROWS) GoalManager_GoalIsActive and GoalManager_GoalExists likewise: THUG2's own tests of a named goal,
+// false for a goal the goal manager hasn't (0x005594F0 / goal_manager_cfuncs3.cpp) - as THUG1's free skate, which
+// loads no story goals, answered them. Left out, `if NOT GoalManager_GoalIsActive name=...` was decided false: Florida's
+// drawbridge arms (FL_BridgeUP / FL_BridgeDown) never moved and its horse gaps (FL_Gap_Blue1 / 2) never counted, San
+// Diego's gap scripts never stopped the skater. (GoalManager_GoalFlagSet stays left out: THUG2's reads a missing goal
+// through null - 0x005597C0 - and THUG1's scripts ask it only from their goals' own scripts.)
+export const KEPT_IN = ["LoadSound", "GoalManager_HasWonGoal", "GoalManager_GoalIsActive", "GoalManager_GoalExists"];
 
 // The ported career these levels belong to (the decomp's careers/<id>.json, thug1_career.ts).
 export const CAREER_ID = "thug1";
