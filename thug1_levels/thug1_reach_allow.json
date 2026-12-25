@@ -235,15 +235,6 @@
       "reason": "GAP: bring the nodes the prefix finds in THUG1, or list the prefix in the level's string prefixes"
     },
     {
-      "kind": "prefix not passed",
-      "mechanism": "prefix user not reached",
-      "max": {
-        "sj": 1,
-        "vc": 19
-      },
-      "reason": "GAP: bring the code that passes the prefix in THUG1"
-    },
-    {
       "kind": "thug2 stands in",
       "mechanism": "cas_logos: THUG2's definition runs instead",
       "max": {

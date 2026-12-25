@@ -656,23 +656,6 @@ function undrawnOf(
     return out;
 }
 
-// The geometry nodes with no scene sector that THUG1's collision has an object for (collision only: trigger planes,
-// invisible walls) - their Create / Kill are safe in THUG2 (thug1Port.portScripts' collisionOnly).
-function collisionOnlyOf(
-    files: Files,
-    code: string,
-    converted: readonly Struct[],
-    sectors: ReadonlySet<number>,
-    names: ReadonlyMap<number, string>,
-): Set<number> {
-    const base = baseOf(code);
-    if (!files.has(`${base}.col.xbx`)) return new Set();
-    const objects = new Set(
-        thug1.readCol(need(files, `${base}.col.xbx`), `${base}.col.xbx`).objects.map((o) => o.checksum),
-    );
-    return new Set([...undrawnOf(converted, sectors, names)].filter((v) => objects.has(v)));
-}
-
 function prepareNewScripts(
     tpNew: NewContext,
     port: thug1Port.Thug1Port,
@@ -1048,11 +1031,9 @@ export function convertLevelNodes(
             kills,
             names,
             struct,
-            sectors,
             won === undefined ? adds : [...adds, ...port.driving],
             won ?? [],
             made,
-            collisionOnlyOf(files, code, converted, sectors, names),
         );
         scripts = ported.scripts;
         if (tpNew !== null) {

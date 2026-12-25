@@ -979,14 +979,9 @@ export function portScripts(
     kills: ReadonlyMap<number, string>,
     names: Map<number, string>,
     struct: Struct | undefined,
-    sectors: ReadonlySet<number> | null = null,
     extraProvided: Iterable<number> = [], // (scripts the level gets otherwise: THUGPRO's, TPN-THUG1-3 - thugpro_new.ts)
     wonGoals: Iterable<number> = [], // (goals counted as won: PC-THUG1-22 - drivable_cars.ts)
     made: NodePass | null = null, // (THUG1's own people: their Ped_InitAI anim lists - ownPedRewrites)
-    // (geometry nodes with collision and no scene sector: their Create / Kill are kept - THUG2's LevelGeometry Create /
-    // Kill reach the geometry only through calls that skip a null sector, the finding behind THPS3's PC-THPS3-17. THUG1's
-    // trigger planes the scripts kill once they fire: San Diego's TRGP_Bulb0n / windows, Slam City's pole_fall_coll)
-    collisionOnly: ReadonlySet<number> = new Set(),
 ): PortedScripts {
     // The scripts brought along (see the top). Returns the scripts {name: THUG2 bytes}, the THUG1 globals they use as
     // NeverScript text, the level structure's startup / setup script names kept, the report line. Trigger scripts not
@@ -1017,16 +1012,9 @@ export function portScripts(
         ...extraProvided,
     ]);
     const allowed = new Set([...SHARED_SOURCES, LEVEL]);
-    // (geometry nodes the scene has no sector for: Visible / Create / Kill... of them read through a null)
-    const undrawn =
-        sectors === null
-            ? new Set<number>()
-            : new Set(
-                  array
-                      .filter(named)
-                      .filter((x) => nodes.classOf(x, names) === "levelgeometry" && !sectors.has(nameValue(x)))
-                      .map(nameValue),
-              );
+    // (round REACH6: geometry nodes without a scene sector need nothing here - the engine looks the sector up checked,
+    // so Visible / Invisible / Create / Kill / Shatter of one are kept as THUG1 wrote them; collision-only ones'
+    // Create / Kill were the half kept before)
     // (round THUG1ALL: who runs each script, for its ped animation commands - AnimCommands)
     const sources = [...port.shared, ...levelSources];
     const animCommands: AnimCommands | null =
@@ -1039,8 +1027,6 @@ export function portScripts(
               };
     const tr = new Thug1Translator(sources, port.thug2, (label) => allowed.has(label), nodeNames, allNames, names, {
         provided,
-        undrawn,
-        collisionOnly,
         objects,
         leftOut: LEFT_OUT,
         leftOutPrefixes: LEFT_OUT_PREFIXES,
