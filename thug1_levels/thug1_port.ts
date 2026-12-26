@@ -24,6 +24,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import * as menuScreens from "thug2-level-converter-core/level_port/menu_screens.ts";
 import * as nodes from "thug2-level-converter-core/level_port/nodes.ts";
 import * as pathSpawns from "thug2-level-converter-core/level_port/path_spawns.ts";
 import * as pedRigs from "thug2-level-converter-core/level_port/ped_rigs.ts";
@@ -1041,7 +1042,15 @@ export function portScripts(
         animCommands,
         rewrites: made === null ? null : ownPedRewrites(made),
         // (round OWNPARTICLES, D-153: THUG1's own particle textures, thug1_<name> - thug1_particle_textures.ts)
-        renames: port.particleRenames,
+        // (round FSMENUS2, D-189: and the level's calls of a helper of THUG2's pause menu THUG1 defines - a panel, a
+        // fade, the rain's pause... (core menu_screens.ts: no screen) - THUG1's, under its own name thug1_src_<name>,
+        // which the content pipeline's level layer brings; THUG2's pause menu keeps THUG2's)
+        renames: menuScreens.addedRenames(
+            port.particleRenames,
+            menuScreens.ownHelperRenames("thug1", menuScreens.thug2MenuDefinitions(port.thug2.root), (n) =>
+                port.shared.some((s) => s.scripts.has(n)),
+            ),
+        ),
     });
     const roots: [number, scriptPort.Context][] = [];
     for (const node of converted) {
