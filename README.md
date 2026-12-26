@@ -24,7 +24,6 @@ Each pinned to a tagged commit in package.json (`git+https://git@github.com/...#
 
 What other repositories may import - package.json's `exports`, nothing else (`import ... from "thug2-thug1-level-converter/thug1_levels/driving.ts"`):
 
-- `thug1_levels/thug1_pause.ts` - `FREE_SKATE_SHARED` / `levelPause`: THUG1's own free-skate pause list (gamemenu.qb create_pause_menu by core `level_port/level_pause.ts` freeSkatePause, round FSPAUSE): the content pipeline's tests check that each of its shared items is one of the pause menu's items.
 - `thug1_levels/driving.ts` - the THUG2 forms of THUG1's driving scripts (PC-THUG1-22): the content pipeline re-applies them to Anteara Mod's copy of car_scripts.qb.
 - `thug1_levels/thug1_cas.ts` - THUG1's Create-a-Skater files read from the user's install (`Thug1CasFiles`: the skater parts' models as THUG2's skins on THPS5_human, the textures the part lists swap in, THPS5_human's skeleton, a level's script file): the content pipeline's THUG1 career Create-a-Skater.
 - `thug1_levels/thug1_particle_textures.ts` - THUG1's own particle textures under core's rule (`thug1_<name>`: the textures THUG1 loads and names as a texture; `ownTextureRenames`): the content pipeline's THUG1 career skater layer renames its particle systems' textures so.
