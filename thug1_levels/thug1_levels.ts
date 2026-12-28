@@ -44,6 +44,7 @@ import { resolveInstall } from "thug2-level-converter-core/lib/install.ts";
 import { requireNs } from "thug2-level-converter-core/lib/neverscript.ts";
 import { hex8, valueText } from "thug2-level-converter-core/lib/text.ts";
 import * as handEdits from "thug2-thugpro-compat/hand_edits.ts";
+import * as netScope from "thug2-thugpro-compat/net_scope.ts";
 import * as compat from "thug2-thugpro-compat/profile.ts";
 import * as thugproGoals from "thug2-thugpro-compat/thugpro_goals.ts";
 import * as thugproKills from "thug2-thugpro-compat/thugpro_kills.ts";
@@ -852,6 +853,7 @@ function thugproFileCallees(
     names: Map<number, string>,
     report: string[],
     ns: string,
+    sourceDefines: (v: number) => "script" | "global" | null = () => null,
 ): Buffer {
     if (COMPAT.calleesInstall === null) return data;
     const file = new qb.QbFile(data, "thugpro", true);
@@ -874,9 +876,17 @@ function thugproFileCallees(
         brought: thugproNew.rawScripts(data),
         values: file.globals.map(([, v]) => v),
         engineOnly: COMPAT.goals.engineOnly,
+        sourceDefines,
     });
     if (c === null) return data;
     report.push(...thugproGoals.calleesReport(`THUGPRO's ${key}_thugpro.qb (TPN-THUG1-4)`, c));
+    report.push(
+        ...sourceNotBrought(
+            c,
+            new Set([...(level?.scripts.keys() ?? []), ...(level?.globals ?? []).map(([k]) => k.value)]),
+            `${key}_thugpro.qb`,
+        ),
+    );
     for (const [k, v] of c.names) if (!names.has(k)) names.set(k, v);
     const items = new Map<number, Uint8Array>(c.scripts);
     if (c.globalsNs) {
@@ -898,49 +908,32 @@ function thugproFileCallees(
 }
 
 // THUGPRO's version of a THUG1 script in network games only: THUG1's kept as THUG1_<name>, THUGPRO's as
-// THUGPRO_<name>, and <name> runs the one of the game mode (netDispatcher). `ours` / `theirs` compiled scripts.
+// THUGPRO_<name>, and <name> runs the one of the game mode (thug2-thugpro-compat net_scope.ts). `ours` / `theirs` compiled
+// scripts.
 export function netSplit(name: number, ours: Buffer, theirs: Buffer, names: Map<number, string>): Map<number, Buffer> {
-    const text = qb.nameText(name, names);
-    const thug1Name = checksumNamed(names, `THUG1_${text}`);
-    const thugproName = checksumNamed(names, `THUGPRO_${text}`);
-    return new Map([
-        [thug1Name, renamedScript(ours, thug1Name)],
-        [thugproName, renamedScript(theirs, thugproName)],
-        [name, netDispatcher(name, thugproName, thug1Name)],
-    ]);
+    return netScope.netSplit(name, ours, theirs, names, "THUG1");
 }
 
-function checksumNamed(names: Map<number, string>, text: string): number {
-    const v = qb.checksum(text);
-    if (!names.has(v)) names.set(v, text);
-    return v;
+// TP-80's fallback (round TPCALLEES 2): what THUG1's own scripts define - the level's and THUG1's shared files - for a
+// name THUGPRO's brought scripts call and THUGPRO defines nowhere (thugproCallees `fromSource`). This converter brings
+// THUG1's scripts from its node roots before THUGPRO's are known, so one not brought already is reported as an error
+// (none so far: NJ_Goal_Race2_GotThere, edmsg and THUGPRO_AutoKick are defined by no THUG1 file either).
+function thug1Defines(
+    sources: readonly { scripts: ReadonlyMap<number, unknown>; globals: ReadonlyMap<number, unknown> }[],
+): (v: number) => "script" | "global" | null {
+    return (v) =>
+        sources.some((x) => x.scripts.has(v)) ? "script" : sources.some((x) => x.globals.has(v)) ? "global" : null;
 }
 
-// A compiled script (`23 16 <name> ... 24 01`) under another name.
-function renamedScript(code: Buffer, name: number): Buffer {
-    const out = Buffer.from(code);
-    out.writeUInt32LE(name >>> 0, 2);
-    return out;
+// A compiled .qb's scripts and globals as thug1Defines reads them.
+function definitions(q: qb.QbFile): { scripts: ReadonlyMap<number, unknown>; globals: ReadonlyMap<number, unknown> } {
+    return { scripts: q.scripts, globals: new Map(q.globals.map(([k, v]) => [k.value, v])) };
 }
 
-// `script <name> { if InNetGame { <net> <...> } else { <other> <...> } }`, compiled (the bytes NeverScript gives it).
-function netDispatcher(name: number, net: number, other: number): Buffer {
-    const u32 = (v: number): Buffer => {
-        const b = Buffer.alloc(4);
-        b.writeUInt32LE(v >>> 0);
-        return b;
-    };
-    return Buffer.concat([
-        Buffer.from([0x23, 0x16]),
-        u32(name),
-        Buffer.from([0x01, 0x47, 0x12, 0x00, 0x16]),
-        u32(qb.checksum("InNetGame")),
-        Buffer.from([0x01, 0x16]),
-        u32(net),
-        Buffer.from([0x2c, 0x01, 0x48, 0x0b, 0x00, 0x01, 0x16]),
-        u32(other),
-        Buffer.from([0x2c, 0x01, 0x28, 0x01, 0x24, 0x01]),
-    ]);
+function sourceNotBrought(c: thugproGoals.Callees, ours: ReadonlySet<number>, what: string): string[] {
+    return [...c.fromSource.keys()]
+        .filter((v) => !ours.has(v))
+        .map((v) => `  TP-80 ${what}: ERROR - ${c.text(v)} is THUG1's own (THUGPRO defines it nowhere), not brought`);
 }
 
 export function convertLevelNodes(
@@ -1333,14 +1326,23 @@ export function convertLevelNodes(
                 },
                 brought: broughtNew,
                 engineOnly: COMPAT.goals.engineOnly,
+                sourceDefines: thug1Defines([...levelSources, ...port.shared]),
             });
             if (c !== null) {
                 const allNames = new Map([...c.names, ...names]);
                 if (c.scripts.size) fs.writeFileSync(qbPath, scriptPort.appendScripts(data, c.scripts, allNames));
                 for (const [k, v] of c.names) if (!names.has(k)) names.set(k, v);
                 if (c.globalsNs) calleesNs = c.globalsNs;
-                if (!calleesReported)
+                if (!calleesReported) {
                     report.push(...thugproGoals.calleesReport("THUGPRO's level scripts (TPN-THUG1-3)", c));
+                    report.push(
+                        ...sourceNotBrought(
+                            c,
+                            new Set([...q.scripts.keys(), ...q.globals.map(([k]) => k.value)]),
+                            "TPN-THUG1-3",
+                        ),
+                    );
+                }
                 calleesReported = true;
             }
         }
@@ -1775,6 +1777,16 @@ export function cmdConvert(args: Args): void {
                     new Map(),
                     nodeReport,
                     args.ns,
+                    thug1Defines([
+                        ...port!.shared,
+                        ...[".qb", "_scripts.qb"]
+                            .filter((suffix) => files.has(baseOf(code) + suffix))
+                            .map((suffix) =>
+                                definitions(
+                                    new qb.QbFile(need(files, baseOf(code) + suffix), baseOf(code) + suffix, true),
+                                ),
+                            ),
+                    ]),
                 ),
             );
             moreQbs.push(e.target.replaceAll("<level>", name));
