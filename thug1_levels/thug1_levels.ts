@@ -163,6 +163,9 @@ export const COMPAT = {
     // (TP-73: THUGPRO's goal scripts - thug2-thugpro-compat/thugpro_goals.ts; the install, once cmdConvert opened it)
     goals: { enabled: false, engineOnly: new Set<number>() } as thugproGoals.GoalSettings,
     goalsInstall: null as thugproGoals.ThugproScripts | null,
+    // (TP-80: the scripts THUGPRO's brought scripts call - thugpro_goals.thugproCallees; the install, once cmdConvert
+    // opened it)
+    calleesInstall: null as thugproGoals.ThugproScripts | null,
     killZones: false, // (TP-76: THUGPRO's kill zones - thug2-thugpro-compat/thugpro_kills.ts)
     // (TP-77: the nodes whose TriggerScript THUGPRO's port took off, by level code in lower case - netTriggersOff)
     netTriggersOff: new Map<string, string[]>(),
@@ -782,9 +785,10 @@ function applyNewScripts(
     converted: readonly Struct[],
     names: Map<number, string>,
     sectors: ReadonlySet<number>,
-): [Buffer, string[]] {
+): [Buffer, string[], Map<number, Buffer>] {
     const defined = new Set(new qb.QbFile(data, "qb", true).scripts.keys());
     const replaced = new Map<number, Buffer>();
+    const brought = new Map<number, Buffer>(); // (THUGPRO's scripts as written: TP-80 follows what they call)
     const lines: string[] = [];
     const counts = { add: 0, set: 0, remove: 0 };
     const nodeNames = nodeNamesOf(converted, sectors, names);
@@ -812,7 +816,12 @@ function applyNewScripts(
             }
         }
         const theirs = e.op === "remove" ? thugproNew.emptyScript(name) : code;
-        for (const [k, v] of netSplit(name, ours.get(name)!, theirs, names)) replaced.set(k, v);
+        const split = netSplit(name, ours.get(name)!, theirs, names);
+        for (const [k, v] of split) replaced.set(k, v);
+        if (e.op === "set") {
+            const thugproName = qb.checksum(`THUGPRO_${qb.nameText(name, names)}`);
+            brought.set(thugproName, split.get(thugproName)!);
+        }
         counts[e.op] += 1;
     }
     for (const [name, code] of s.adds) {
@@ -821,6 +830,7 @@ function applyNewScripts(
             continue;
         }
         replaced.set(name, code);
+        brought.set(name, code);
         counts.add += 1;
     }
     const out = thugproNew.spliceScripts(data, replaced, (d, m) => scriptPort.appendScripts(d, m, names));
@@ -828,7 +838,63 @@ function applyNewScripts(
         `  TPN-THUG1-3 THUGPRO's scripts: ${counts.add} added, ${counts.set} set, ${counts.remove} emptied ` +
             "(set and emptied in network games only: THUG1's outside them)",
     );
-    return [out, lines];
+    return [out, lines, brought];
+}
+
+// TP-80 for a TPN-THUG1-4 file (THUGPRO's <level>_thugpro.qb, brought whole): what its scripts and values call that
+// neither THUG2, the level's .qb nor the file defines, THUGPRO's - its level's files, thugpro_qb.prx - appended to the
+// file (it has the file's scope: wherever the file loads). The file's bytes otherwise as THUGPRO's.
+function thugproFileCallees(
+    data: Buffer,
+    key: string,
+    levelQb: string,
+    port: thug1Port.Thug1Port,
+    names: Map<number, string>,
+    report: string[],
+    ns: string,
+): Buffer {
+    if (COMPAT.calleesInstall === null) return data;
+    const file = new qb.QbFile(data, "thugpro", true);
+    const level = fs.existsSync(levelQb) ? new qb.QbFile(fs.readFileSync(levelQb), "qb", true) : null;
+    const nodeNames = new Set<number>();
+    for (const [k, v] of level?.globals ?? []) {
+        if (!Array.isArray(v) || !(level?.names.get(k.value) ?? "").toLowerCase().endsWith("_nodearray")) continue;
+        for (const n of v)
+            if (n instanceof Struct && n.get("Name") instanceof Name) nodeNames.add((n.get("Name") as Name).value);
+    }
+    const c = thugproGoals.thugproCallees({
+        thugpro: COMPAT.calleesInstall,
+        key,
+        thug2: port.thug2,
+        ours: {
+            scripts: new Set([...(level?.scripts.keys() ?? []), ...file.scripts.keys()]),
+            nodes: nodeNames,
+            globals: new Set([...(level?.globals ?? []), ...file.globals].map(([k]) => k.value)),
+        },
+        brought: thugproNew.rawScripts(data),
+        values: file.globals.map(([, v]) => v),
+        engineOnly: COMPAT.goals.engineOnly,
+    });
+    if (c === null) return data;
+    report.push(...thugproGoals.calleesReport(`THUGPRO's ${key}_thugpro.qb (TPN-THUG1-4)`, c));
+    for (const [k, v] of c.names) if (!names.has(k)) names.set(k, v);
+    const items = new Map<number, Uint8Array>(c.scripts);
+    if (c.globalsNs) {
+        // (the values compiled on their own - NeverScript -, their items put in the file with the scripts)
+        const tmp = `${levelQb}.tp80.qb`;
+        common.nsCompile(ns, c.globalsNs, tmp);
+        const compiled = fs.readFileSync(tmp);
+        fs.rmSync(tmp);
+        let end = compiled.length - 1;
+        for (const [off, t] of qb.tokens(compiled, true)) {
+            if (t === 0x2b || t === 0x00) {
+                end = off;
+                break;
+            }
+        }
+        items.set(0, compiled.subarray(0, end));
+    }
+    return items.size ? scriptPort.appendScripts(data, items, new Map([...c.names, ...names])) : data;
 }
 
 // THUGPRO's version of a THUG1 script in network games only: THUG1's kept as THUG1_<name>, THUGPRO's as
@@ -1136,7 +1202,13 @@ export function convertLevelNodes(
         if (cams.missing.length)
             report.push(`  cameras its LoadCameras names, not in its archives: ${cams.missing.join(", ")}`);
     }
-    let text = nodes.nodeArrayNs(`${name}_NodeArray`, converted, names, kills) + extra;
+    // (the kill scripts the level's brought scripts call written too - THUGPRO's TPN-THUG1-3 ones among them)
+    const calling = [
+        ...scripts.values(),
+        ...(newScripts?.adds.values() ?? []),
+        ...(newScripts?.later.map((l) => l.code) ?? []),
+    ];
+    let text = nodes.nodeArrayNs(`${name}_NodeArray`, converted, names, kills, calling) + extra;
     // (round T1GAP5: the prefix= texts THUG1's scripts pass that THUG2's prefix rule misses for some of THUG1's nodes -
     // the level's and its career's, all in THUG1's one array - listed for the engine: thug1_prefixes.ts. NJ's "Help
     // Eric" made its barrier triggers by prefix="TRGP_G_Gaps5_Car" - none in THUG2)
@@ -1181,6 +1253,9 @@ export function convertLevelNodes(
     let newReported = false;
     let goalsReported = false;
     let goals: thugproGoals.GoalScripts | null = null;
+    let broughtNew = new Map<number, Buffer>(); // (TPN-THUG1-3: THUGPRO's scripts written - TP-80 follows them)
+    let calleesReported = false;
+    let calleesNs = ""; // (TP-80: THUGPRO's global values its scripts name, with the node array's text)
     // (round BATCH12: the scripts THUG1's own goals_script calls that create a drivable car - read before TP-73 puts
     // THUGPRO's goals_script in its place)
     let thug1Creators = new Map<number, number[]>();
@@ -1191,10 +1266,18 @@ export function convertLevelNodes(
         if (scripts.size) fs.writeFileSync(qbPath, scriptPort.appendScripts(fs.readFileSync(qbPath), scripts, names));
         if (newScripts !== null && port !== null) {
             // (TPN-THUG1-3: THUGPRO's level scripts set / emptied / added in the compiled .qb)
-            const [data, lines] = applyNewScripts(newScripts, fs.readFileSync(qbPath), port, converted, names, sectors);
+            const [data, lines, brought] = applyNewScripts(
+                newScripts,
+                fs.readFileSync(qbPath),
+                port,
+                converted,
+                names,
+                sectors,
+            );
             fs.writeFileSync(qbPath, data);
             if (!newReported) report.push(...lines);
             newReported = true;
+            broughtNew = brought;
         }
         if (COMPAT.goalsInstall !== null && port !== null) {
             // (TP-73: THUGPRO's goal scripts - its goals_script replacing ours, the goal scripts it reaches that ours
@@ -1228,6 +1311,37 @@ export function convertLevelNodes(
                 );
                 if (!goalsReported) report.push(...goals.report);
                 goalsReported = true;
+            }
+        }
+        if (COMPAT.calleesInstall !== null && port !== null && broughtNew.size) {
+            // (TP-80: what THUGPRO's scripts TPN-THUG1-3 wrote call that neither THUG2 nor the level defines, THUGPRO's -
+            // its level's files, thugpro_qb.prx -, into the level's .qb; thug2-thugpro-compat/thugpro_goals.ts)
+            const data = fs.readFileSync(qbPath);
+            const q = new qb.QbFile(data, "qb", true);
+            const c = thugproGoals.thugproCallees({
+                thugpro: COMPAT.calleesInstall,
+                key: tpNew?.level.key ?? name,
+                thug2: port.thug2,
+                ours: {
+                    scripts: new Set(q.scripts.keys()),
+                    nodes: new Set(
+                        converted.flatMap((n) =>
+                            n.get("Name") instanceof Name ? [(n.get("Name") as Name).value] : [],
+                        ),
+                    ),
+                    globals: new Set(q.globals.map(([k]) => k.value)),
+                },
+                brought: broughtNew,
+                engineOnly: COMPAT.goals.engineOnly,
+            });
+            if (c !== null) {
+                const allNames = new Map([...c.names, ...names]);
+                if (c.scripts.size) fs.writeFileSync(qbPath, scriptPort.appendScripts(data, c.scripts, allNames));
+                for (const [k, v] of c.names) if (!names.has(k)) names.set(k, v);
+                if (c.globalsNs) calleesNs = c.globalsNs;
+                if (!calleesReported)
+                    report.push(...thugproGoals.calleesReport("THUGPRO's level scripts (TPN-THUG1-3)", c));
+                calleesReported = true;
             }
         }
         // (idle loops that would spin: `while { Obj_WaitAnimFinished }` with no animation playing ends its wait at once
@@ -1276,6 +1390,11 @@ export function convertLevelNodes(
                 );
             }
         }
+        writeQb(text);
+    }
+    if (calleesNs) {
+        // (TP-80: THUGPRO's global values the scripts it brought name)
+        text += calleesNs;
         writeQb(text);
     }
     // (PC-THUG1-22: the drivable cars the converted level's start scripts create or that are there from the start - one
@@ -1475,6 +1594,9 @@ export function cmdConvert(args: Args): void {
     }
     // TP-73: THUGPRO's goal scripts, read from its install (none there: THUG1's goals_script as our port has it)
     COMPAT.goalsInstall = port !== null && COMPAT.goals.enabled ? thugproGoals.openThugpro(args.thugpro) : null;
+    // TP-80: the scripts THUGPRO's brought scripts (TPN-THUG1-3 / -4) call, read from its install
+    COMPAT.calleesInstall =
+        port !== null && COMPAT.new.size ? (COMPAT.goalsInstall ?? thugproGoals.openThugpro(args.thugpro)) : null;
     // TP-76: THUGPRO's kill zones, read from its install (none there: ours as they are)
     // (the THUG2 sounds a kill's DeathSound may name - nodes.thug2Sound; round TPRULES)
     nodes.useThug2Sounds(args.thug2);
@@ -1643,7 +1765,18 @@ export function cmdConvert(args: Args): void {
             }
             const target = path.join(out, ...e.target.replaceAll("<level>", name).split(/[\\/]/));
             fs.mkdirSync(path.win32.dirname(target), { recursive: true });
-            fs.writeFileSync(target, data);
+            fs.writeFileSync(
+                target,
+                thugproFileCallees(
+                    data,
+                    tpNew!.level.key,
+                    path.join(levelDir, `${name}.qb`),
+                    port!,
+                    new Map(),
+                    nodeReport,
+                    args.ns,
+                ),
+            );
             moreQbs.push(e.target.replaceAll("<level>", name));
             nodeReport.push(
                 `  TPN-THUG1-4 ${e.target.replaceAll("<level>", name)} (THUGPRO's host-toggled level changes)`,
