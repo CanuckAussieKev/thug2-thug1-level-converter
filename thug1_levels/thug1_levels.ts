@@ -853,7 +853,7 @@ function thugproFileCallees(
     names: Map<number, string>,
     report: string[],
     ns: string,
-    sourceDefines: (v: number) => "script" | "global" | null = () => null,
+    sources: readonly Definitions[] = [], // (TP-80's fallback: THUG1's own files)
 ): Buffer {
     if (COMPAT.calleesInstall === null) return data;
     const file = new qb.QbFile(data, "thugpro", true);
@@ -876,23 +876,26 @@ function thugproFileCallees(
         brought: thugproNew.rawScripts(data),
         values: file.globals.map(([, v]) => v),
         engineOnly: COMPAT.goals.engineOnly,
-        sourceDefines,
+        sourceDefines: thug1Defines(sources),
     });
     if (c === null) return data;
     report.push(...thugproGoals.calleesReport(`THUGPRO's ${key}_thugpro.qb (TPN-THUG1-4)`, c));
-    report.push(
-        ...sourceNotBrought(
-            c,
-            new Set([...(level?.scripts.keys() ?? []), ...(level?.globals ?? []).map(([k]) => k.value)]),
-            `${key}_thugpro.qb`,
-        ),
-    );
+    const have = new Set([
+        ...(level?.scripts.keys() ?? []),
+        ...(level?.globals ?? []).map(([k]) => k.value),
+        ...file.scripts.keys(),
+        ...file.globals.map(([k]) => k.value),
+    ]);
+    const [sourceNs, sourceBrought] = sourceGlobalsNs(c, have, sources, names);
+    for (const v of sourceBrought) have.add(v);
+    report.push(...sourceNotBrought(c, have, `${key}_thugpro.qb`));
+    const globalsNs = c.globalsNs + sourceNs;
     for (const [k, v] of c.names) if (!names.has(k)) names.set(k, v);
     const items = new Map<number, Uint8Array>(c.scripts);
-    if (c.globalsNs) {
+    if (globalsNs) {
         // (the values compiled on their own - NeverScript -, their items put in the file with the scripts)
         const tmp = `${levelQb}.tp80.qb`;
-        common.nsCompile(ns, c.globalsNs, tmp);
+        common.nsCompile(ns, globalsNs, tmp);
         const compiled = fs.readFileSync(tmp);
         fs.rmSync(tmp);
         let end = compiled.length - 1;
@@ -914,19 +917,24 @@ export function netSplit(name: number, ours: Buffer, theirs: Buffer, names: Map<
     return netScope.netSplit(name, ours, theirs, names, "THUG1");
 }
 
-// TP-80's fallback (round TPCALLEES 2): what THUG1's own scripts define - the level's and THUG1's shared files - for a
-// name THUGPRO's brought scripts call and THUGPRO defines nowhere (thugproCallees `fromSource`). This converter brings
-// THUG1's scripts from its node roots before THUGPRO's are known, so one not brought already is reported as an error
-// (none so far: NJ_Goal_Race2_GotThere, edmsg and THUGPRO_AutoKick are defined by no THUG1 file either).
-function thug1Defines(
-    sources: readonly { scripts: ReadonlyMap<number, unknown>; globals: ReadonlyMap<number, unknown> }[],
-): (v: number) => "script" | "global" | null {
+// TP-80's fallback (round TPCALLEES 2): what THUG1's own files define - the level's and THUG1's shared files - for a
+// name THUGPRO's brought scripts call or use and THUGPRO defines nowhere (thugproCallees `fromSource`). A global whose
+// value names nothing (a number, a string) is brought as THUG1 has it (sourceGlobalsNs - Hawaii's TOD_ENABLED, THUG1's
+// timeofday.qb, which THUGPRO's HH_LoadingSounds changes); this converter brings THUG1's scripts from its node roots
+// before THUGPRO's are known, so a script (or a value naming others) not brought already is reported as an error (none
+// so far: NJ_Goal_Race2_GotThere, edmsg and THUGPRO_AutoKick are defined by no THUG1 file either).
+interface Definitions {
+    scripts: ReadonlyMap<number, unknown>;
+    globals: ReadonlyMap<number, qb.QbValue>;
+}
+
+function thug1Defines(sources: readonly Definitions[]): (v: number) => "script" | "global" | null {
     return (v) =>
         sources.some((x) => x.scripts.has(v)) ? "script" : sources.some((x) => x.globals.has(v)) ? "global" : null;
 }
 
 // A compiled .qb's scripts and globals as thug1Defines reads them.
-function definitions(q: qb.QbFile): { scripts: ReadonlyMap<number, unknown>; globals: ReadonlyMap<number, unknown> } {
+function definitions(q: qb.QbFile): Definitions {
     return { scripts: q.scripts, globals: new Map(q.globals.map(([k, v]) => [k.value, v])) };
 }
 
@@ -934,6 +942,26 @@ function sourceNotBrought(c: thugproGoals.Callees, ours: ReadonlySet<number>, wh
     return [...c.fromSource.keys()]
         .filter((v) => !ours.has(v))
         .map((v) => `  TP-80 ${what}: ERROR - ${c.text(v)} is THUG1's own (THUGPRO defines it nowhere), not brought`);
+}
+
+// The fallback's globals the scope hasn't, as THUG1 has them (NeverScript), when their value names nothing; returns
+// the text and the names brought.
+export function sourceGlobalsNs(
+    c: thugproGoals.Callees,
+    ours: ReadonlySet<number>,
+    sources: readonly Definitions[],
+    names: ReadonlyMap<number, string>,
+): [string, number[]] {
+    const lines: string[] = [];
+    const brought: number[] = [];
+    for (const v of c.fromSource.keys()) {
+        if (ours.has(v)) continue;
+        const value = sources.find((x) => x.globals.has(v))?.globals.get(v);
+        if (value === undefined || value instanceof Name || value instanceof Struct || Array.isArray(value)) continue;
+        lines.push(`${c.text(v)} = ${qb.toNs(value, names)}\n`);
+        brought.push(v);
+    }
+    return [lines.join(""), brought];
 }
 
 export function convertLevelNodes(
@@ -1332,16 +1360,13 @@ export function convertLevelNodes(
                 const allNames = new Map([...c.names, ...names]);
                 if (c.scripts.size) fs.writeFileSync(qbPath, scriptPort.appendScripts(data, c.scripts, allNames));
                 for (const [k, v] of c.names) if (!names.has(k)) names.set(k, v);
-                if (c.globalsNs) calleesNs = c.globalsNs;
+                const have = new Set([...q.scripts.keys(), ...q.globals.map(([k]) => k.value)]);
+                const [sourceNs, sourceBrought] = sourceGlobalsNs(c, have, [...levelSources, ...port.shared], names);
+                if (c.globalsNs + sourceNs) calleesNs = c.globalsNs + sourceNs;
+                for (const v of sourceBrought) have.add(v);
                 if (!calleesReported) {
                     report.push(...thugproGoals.calleesReport("THUGPRO's level scripts (TPN-THUG1-3)", c));
-                    report.push(
-                        ...sourceNotBrought(
-                            c,
-                            new Set([...q.scripts.keys(), ...q.globals.map(([k]) => k.value)]),
-                            "TPN-THUG1-3",
-                        ),
-                    );
+                    report.push(...sourceNotBrought(c, have, "TPN-THUG1-3"));
                 }
                 calleesReported = true;
             }
@@ -1777,7 +1802,7 @@ export function cmdConvert(args: Args): void {
                     new Map(),
                     nodeReport,
                     args.ns,
-                    thug1Defines([
+                    [
                         ...port!.shared,
                         ...[".qb", "_scripts.qb"]
                             .filter((suffix) => files.has(baseOf(code) + suffix))
@@ -1786,7 +1811,7 @@ export function cmdConvert(args: Args): void {
                                     new qb.QbFile(need(files, baseOf(code) + suffix), baseOf(code) + suffix, true),
                                 ),
                             ),
-                    ]),
+                    ],
                 ),
             );
             moreQbs.push(e.target.replaceAll("<level>", name));

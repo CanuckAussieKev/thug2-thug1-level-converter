@@ -258,3 +258,30 @@ test("(round DROPROWS) free skate keeps THUG2's named-goal tests GoalIsActive / 
     assert.ok(port.KEPT_IN.includes("GoalManager_GoalExists"));
     assert.ok(!port.KEPT_IN.includes("GoalManager_GoalFlagSet"));
 });
+
+test("sourceGlobalsNs: TP-80's fallback brings THUG1's own global when its value names nothing (round TPCALLEES 2)", async () => {
+    const { sourceGlobalsNs } = await import("./thug1_levels.ts");
+    const names = new Map<number, string>();
+    for (const t of ["TOD_ENABLED", "Named", "Had"]) names.set(checksum(t), t);
+    const c = {
+        fromSource: new Map([
+            [checksum("TOD_ENABLED"), new Set([checksum("Caller")])],
+            [checksum("Named"), new Set([checksum("Caller")])],
+            [checksum("Had"), new Set([checksum("Caller")])],
+        ]),
+        text: (v: number) => names.get(v) ?? "?",
+    } as never;
+    const sources = [
+        {
+            scripts: new Map(),
+            globals: new Map<number, never>([
+                [checksum("TOD_ENABLED"), 0 as never],
+                [checksum("Named"), new Struct([]) as never],
+                [checksum("Had"), 1 as never],
+            ]),
+        },
+    ];
+    const [text, brought] = sourceGlobalsNs(c, new Set([checksum("Had")]), sources, names);
+    assert.equal(text, "TOD_ENABLED = 0\n");
+    assert.deepEqual(brought, [checksum("TOD_ENABLED")]);
+});
