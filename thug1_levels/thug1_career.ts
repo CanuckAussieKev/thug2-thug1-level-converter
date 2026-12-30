@@ -1047,6 +1047,10 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
                 proximInside: true,
                 sounds: port.sounds,
                 auditPart: "career",
+                // (round PORTGAP 4: THUG1's globals its own copies, and its state once for every level - core
+                // scopeGlobals / levelLabels)
+                scopeGlobals: "thug1",
+                levelLabels: [thug1Port.LEVEL],
                 animCommands,
                 // (round OWNPARTICLES, D-153: THUG1's own particle textures - thug1_particle_textures.ts)
                 renames: port.particleRenames,
@@ -1111,6 +1115,7 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
         }
         careerNodes.push(new Struct(entries));
     }
+    translator.scopeNodes(careerNodes); // (round PORTGAP 4: the nodes name THUG1's globals by their declared names)
     let text = translator.globalsNs();
     text += `${nodesName} = [\n${careerNodes.map((n) => `    ${qb.toNs(n, names, 1)}`).join("\n")}\n]\n`;
 
@@ -1513,6 +1518,9 @@ export function cutsceneQb(
             strictConditions: true,
             sounds: port.sounds,
             auditPart: "career",
+            scopeGlobals: "thug1", // (round PORTGAP 4: THUG1's globals its own copies - core scopeGlobals)
+            // (and its state once - core levelLabels: the cutscene file's own globals, the people it makes, stay its own)
+            levelLabels: [thug1Port.LEVEL, CUTSCENE_LABEL],
             renames: port.particleRenames,
         },
     );

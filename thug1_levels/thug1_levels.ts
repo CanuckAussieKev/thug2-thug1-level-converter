@@ -786,6 +786,7 @@ function applyNewScripts(
     converted: readonly Struct[],
     names: Map<number, string>,
     sectors: ReadonlySet<number>,
+    scope: (code: Buffer) => Buffer = (code) => code, // (round PORTGAP 4: THUG1's globals by their declared names)
 ): [Buffer, string[], Map<number, Buffer>] {
     const defined = new Set(new qb.QbFile(data, "qb", true).scripts.keys());
     const replaced = new Map<number, Buffer>();
@@ -817,7 +818,7 @@ function applyNewScripts(
             }
         }
         const theirs = e.op === "remove" ? thugproNew.emptyScript(name) : code;
-        const split = netSplit(name, ours.get(name)!, theirs, names);
+        const split = netSplit(name, ours.get(name)!, scope(theirs), names);
         for (const [k, v] of split) replaced.set(k, v);
         if (e.op === "set") {
             const thugproName = qb.checksum(`THUGPRO_${qb.nameText(name, names)}`);
@@ -830,7 +831,7 @@ function applyNewScripts(
             lines.push(`  THUGPRO new: TPN-THUG1-3 add ${qb.nameText(name, names)}: ERROR - our level has it already`);
             continue;
         }
-        replaced.set(name, code);
+        replaced.set(name, scope(code));
         brought.set(name, code);
         counts.add += 1;
     }
@@ -1097,6 +1098,9 @@ export function convertLevelNodes(
     // (round T1NJGOALS: who runs each of the level's scripts, as free skate found it - the career's translation again of
     // the scripts free skate cut down, thug1_career.ts)
     let levelContexts: ReadonlyMap<number, ReadonlySet<scriptPort.Context>> = new Map();
+    // (round PORTGAP 4: THUGPRO's scripts name THUG1's globals by the names the level declares them - core
+    // Translator.scopeCompiled; as written without a translation)
+    let levelScope = (code: Buffer): Buffer => code;
     // (round TRIGGERONLY: the scripts free skate brought only for the TriggerScripts list - core keptOnly: nothing runs
     // them, the career reads the level as if they weren't there and brings its own copy where it runs one)
     let levelKeptOnly: ReadonlySet<number> = new Set();
@@ -1131,6 +1135,8 @@ export function convertLevelNodes(
         scriptReport = ported.report;
         // (round TRIGGERONLY: who runs the scripts - not the TriggerScripts list's scripts nothing runs, core runContexts)
         levelContexts = ported.translator.runContexts();
+        const levelTranslator = ported.translator;
+        levelScope = (code) => levelTranslator.scopeCompiled(code);
         levelKeptOnly = new Set(ported.translator.keptOnly);
         // (round T1BRING) A kill node's trigger script is no root of free skate's translation (the kill pass writes its kill as a
         // command of the node's own), but the node runs it - as it runs any trigger script, by whoever crosses it. The career
@@ -1294,6 +1300,7 @@ export function convertLevelNodes(
                 converted,
                 names,
                 sectors,
+                levelScope,
             );
             fs.writeFileSync(qbPath, data);
             if (!newReported) report.push(...lines);
@@ -1717,6 +1724,22 @@ export function cmdConvert(args: Args): void {
         const own = struct?.get("structure_name");
         if (own instanceof Name) careerLoads.set(own.value, portedLevels.structName({ level: name }));
     }
+    // (round PORTGAP 4) the globals every level's scripts change, before anything is translated: THUG1's state is the
+    // game's whatever level changes it, in each career translated before that level too (core setGameChanged)
+    if (port !== null)
+        for (const requested of wanted) {
+            const info = BY_CODE.get(requested.toLowerCase());
+            if (info === undefined) continue;
+            const files = levelFiles(args, info[0]);
+            const base = baseOf(info[0]);
+            scriptPort.setGameChanged(
+                scriptPort.changedIn(
+                    [".qb", "_scripts.qb", "_sfx.qb"]
+                        .filter((suffix) => files.has(base + suffix))
+                        .map((suffix) => new scriptPort.Source(need(files, base + suffix), thug1Port.LEVEL, true)),
+                ),
+            );
+        }
     // (round T1CUT) THUG1's cutscenes, every one (thug1_cutscenes.ts): before the levels, whose careers bring the
     // scripts the cutscenes' own call
     const careerCuts =
@@ -1869,6 +1892,8 @@ export function cmdConvert(args: Args): void {
         if (careerLevel !== null) entry.source_career_level = careerLevel;
         manifest.levels.push(entry);
     }
+    // (round PORTGAP 4: the game's state its levels' scripts read and change, once for them all - core takeStateGlobals)
+    portedLevels.addStateGlobals(manifest, scriptPort.takeStateGlobals());
     portedLevels.writeManifest(path.join(out, portedLevels.MANIFEST), manifest);
     if (careerPre !== null)
         report.push(...writeCareer(careerPre, out, careerLevels, careerCuts?.newStory ?? null, args.thug2));

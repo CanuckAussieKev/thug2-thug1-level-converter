@@ -1015,6 +1015,11 @@ export function portScripts(
     // (round PORTGAP: from every THUG1 script file but the skater's - core gameScriptFile; before, the level's own and the
     // designers' shared files, SHARED_SOURCES)
     const tr = new Thug1Translator(sources, port.thug2, scriptPort.gameScriptFile, nodeNames, allNames, names, {
+        // (round PORTGAP 4: every global THUG1's scripts bring is THUG1's own copy, thug1_global_<name> - no bare
+        // source global can be a THUG2 name -, and THUG1's state, a global of its own files its scripts change, one for
+        // every level: core scopeGlobals / levelLabels)
+        scopeGlobals: "thug1",
+        levelLabels: [LEVEL],
         provided,
         objects,
         leftOut: LEFT_OUT,
@@ -1165,6 +1170,7 @@ export function portScripts(
             .map(([k, v]) => `${k} x${v}`)
             .join(", ")}\n` +
         `  anim lists kept: ${lists("anim list kept: ")}; dropped: ${lists("anim list not in THUG2: ")}`;
+    tr.scopeNodes(converted); // (round PORTGAP 4: the nodes name THUG1's globals by their declared names)
     return { scripts: out, globalsText: tr.globalsNs(), starts: keptStarts, report, translator: tr };
 }
 
