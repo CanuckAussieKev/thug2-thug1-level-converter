@@ -41,19 +41,6 @@ import * as thug1Particles from "./thug1_particle_textures.ts";
 import { Thug1Peds } from "./thug1_peds.ts";
 import { THUG1_PLATFORM } from "./thug1_platform.ts";
 
-// THUG1's shared script files a level's scripts may be brought along from (besides the level's own .qb files).
-export const SHARED_SOURCES = [
-    "ajc_scripts.qb",
-    "alf_scripts.qb",
-    "bdj_scripts.qb",
-    "cjr_scripts.qb",
-    "cpf_scripts.qb",
-    "jeg_scripts.qb",
-    "jku_scripts.qb",
-    "js_scripts.qb",
-    "skutils.qb",
-    "object.qb",
-];
 export const LEVEL = "level";
 
 // THUG1 commands left out besides script_port's (goals, chapters, cutscenes, saves, career-only things).
@@ -1012,7 +999,6 @@ export function portScripts(
         ...["LoadTerrain", "LoadAllParticleTextures", "load_level_anims"].map(checksum),
         ...extraProvided,
     ]);
-    const allowed = new Set([...SHARED_SOURCES, LEVEL]);
     // (round REACH6: geometry nodes without a scene sector need nothing here - the engine looks the sector up checked,
     // so Visible / Invisible / Create / Kill / Shatter of one are kept as THUG1 wrote them; collision-only ones'
     // Create / Kill were the half kept before)
@@ -1026,7 +1012,9 @@ export function portScripts(
                   anims: made.nodeAnims,
                   isAnim: (a) => port.thug2.anims.has(a) || (port.peds?.isAnim(a) ?? false) || made.isAnimalAnim(a),
               };
-    const tr = new Thug1Translator(sources, port.thug2, (label) => allowed.has(label), nodeNames, allNames, names, {
+    // (round PORTGAP: from every THUG1 script file but the skater's - core gameScriptFile; before, the level's own and the
+    // designers' shared files, SHARED_SOURCES)
+    const tr = new Thug1Translator(sources, port.thug2, scriptPort.gameScriptFile, nodeNames, allNames, names, {
         provided,
         objects,
         leftOut: LEFT_OUT,
