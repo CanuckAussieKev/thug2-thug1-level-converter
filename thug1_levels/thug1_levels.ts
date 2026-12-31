@@ -26,6 +26,7 @@ import * as careerSource from "thug2-level-converter-core/level_port/career_sour
 import * as common from "thug2-level-converter-core/level_port/common.ts";
 import * as dropAudit from "thug2-level-converter-core/level_port/drop_audit.ts";
 import * as geometry from "thug2-level-converter-core/level_port/geometry.ts";
+import * as modeLayers from "thug2-level-converter-core/level_port/mode_layers.ts";
 import * as nodes from "thug2-level-converter-core/level_port/nodes.ts";
 import * as portedLevels from "thug2-level-converter-core/level_port/ported_levels.ts";
 import * as proximHide from "thug2-level-converter-core/level_port/proxim_hide.ts";
@@ -138,6 +139,8 @@ interface Args {
     // careerSource.careerFromSource), --no-career-source leaves that out
     noCareer: boolean;
     careerSource: boolean;
+    // (--one-view: the profile's conversion alone, no network variants - what core level_port/mode_layers.ts compares)
+    oneView: boolean;
     careerLevelNames: string | null; // (the source conversion's: the profile whose level names it keeps)
     argv: string[];
 }
@@ -239,6 +242,8 @@ export function setCompat(name: string, thugproNew_ = true, ownChanges = true): 
             COMPAT.edits.set(code.toLowerCase(), level);
         }
     }
+    // (free skate - profile "free-skate", round NETSCOPE: of the node edits the restarts')
+    if (compat.restartsOnly(profile)) for (const level of COMPAT.edits.values()) level.restartsOnly = true;
     applyOverrides();
 }
 
@@ -1920,6 +1925,11 @@ export function cmdConvert(args: Args): void {
         for (const [what, why] of [...(port.animals?.failures ?? [])].sort())
             report.push(`  THUG1 animal not converted: ${what}: ${why}`);
     }
+    // (round NETSCOPE: THUGPRO's edits in network games only - the same levels converted again as every other mode plays
+    // them, --compat free-skate, their files the levels' own and those a network game has other its network variants -
+    // core level_port/mode_layers.ts)
+    if (args.compat === modeLayers.NETWORK_PROFILE && !args.oneView)
+        modeLayers.networkLayer(fileURLToPath(import.meta.url), args.argv, out, report);
     // (port decision D-144: in the career every level exactly as THUG1's - none of the profile's edits: the story's
     // levels converted again with --compat none and the difference made the career's layer - core
     // level_port/career_source.ts. Only the story's levels: another level's name may differ without the profile)
@@ -2328,7 +2338,7 @@ export function main(argv: readonly string[] = process.argv.slice(2)): number {
             ns: { kind: "string", default: "" },
             static: { kind: "flag" },
             extra: { kind: "list" },
-            // compatibility profile (thug2-level-converter-core/compat): thugpro - level names as THUGPRO's THUG1 ports (default), or none
+            // compatibility profile (thug2-thugpro-compat/profile.ts): thugpro (default), free-skate, identity or none
             compat: { kind: "string", default: "thugpro" },
             "legacy-names": { kind: "flag" }, // thug1_<code> for every level, as before
             // what is new in THUGPRO (thugpro_new: TPN-THUG1-1 ... TPN-THUG1-4) is read from its install; --no-thugpro-new leaves
@@ -2342,6 +2352,7 @@ export function main(argv: readonly string[] = process.argv.slice(2)): number {
             // (round THUG1CAREER) no THUG1 story career; no D-144 source conversion for it
             "no-career": { kind: "flag" },
             "no-career-source": { kind: "flag" },
+            "one-view": { kind: "flag" },
             "career-level-names": { kind: "string" },
         },
         argv,
@@ -2362,7 +2373,9 @@ export function main(argv: readonly string[] = process.argv.slice(2)): number {
         noPortChanges: parsed.flags.get("no-port-changes")!,
         thug2Peds: parsed.flags.get("thug2-peds")!,
         noCareer: parsed.flags.get("no-career")!,
-        careerSource: parsed.strings.get("compat") !== "none" && !parsed.flags.get("no-career-source"),
+        careerSource:
+            parsed.strings.get("compat") === modeLayers.NETWORK_PROFILE && !parsed.flags.get("no-career-source"),
+        oneView: parsed.flags.get("one-view")!,
         careerLevelNames: parsed.strings.get("career-level-names") ?? null,
         argv: [...argv],
     };
