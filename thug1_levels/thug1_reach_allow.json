@@ -4,8 +4,7 @@
       "kind": "lost global",
       "mechanism": "level global not brought",
       "max": {
-        "thug1_cas_bedroom": 16,
-        "thug1_nj_skateshop": 2
+        "thug1_cas_bedroom": 16
       },
       "reason": "GAP: bring the definitions THUG1 runs in the level (level global not brought)"
     },
@@ -352,8 +351,7 @@
       "kind": "unreached script",
       "mechanism": "level: defined in the port, nothing reaches it",
       "max": {
-        "thug1_cas_bedroom": 1,
-        "thug1_nj_skateshop": 1
+        "thug1_cas_bedroom": 1
       },
       "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
     },
