@@ -1748,6 +1748,13 @@ export function cmdConvert(args: Args): void {
     if (careerCuts !== null && careerPre !== null) {
         careerCuts.newStory = newStoryOf(args, careerPre, structs);
         if (careerCuts.newStory !== null) storyLoads.add(careerCuts.newStory.start);
+        // (round MENURULE) and THUG1's other front-end rooms (their structures' frontend_level: its board shop, which the
+        // career's pause menu loads): free skate's copy leaves out the menu the room opens (D-197), the career's keeps it
+        if (careerCuts.newStory !== null)
+            for (const s of structs.values()) {
+                const load = s.get("frontend_level") === 1 ? loadOf(s) : null;
+                if (load !== null) storyLoads.add(load);
+            }
     }
     for (const requested of wanted) {
         const info = BY_CODE.get(requested.toLowerCase());

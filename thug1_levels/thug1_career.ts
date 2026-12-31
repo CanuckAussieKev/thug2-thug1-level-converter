@@ -792,7 +792,9 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
     // (round T1CUT2: a level without goals - the new story's start level, THUG1's CAS room - has a career too: the
     // new story's scripts, no goals)
     const goalsValue = struct?.get("goals_script");
-    if (!(goalsValue instanceof Name) && !(input.newStory && loadValue(struct) === input.newStory.start)) return null;
+    // (round MENURULE: and THUG1's other front-end rooms - its board shop)
+    const room = loadValue(struct) === input.newStory?.start || struct?.get("frontend_level") === 1;
+    if (!(goalsValue instanceof Name) && !(input.newStory && room)) return null;
     const goalsThug1 = goalsValue instanceof Name ? goalsValue.value : 0;
     const names = new Map(input.names);
     const goalsScript = `${level}_career_goals`;
@@ -831,7 +833,7 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
     const cutDown = new Set<number>();
     const menus = menuScreens.sourceMenus(thug1Port.scriptBodies(sources));
     const opensMenu = (body: readonly scriptPort.Tok[]): boolean =>
-        menuScreens.runNames(body).some((n) => menus.has(n));
+        [...menuScreens.ranScripts(body)].some((n) => menus.has(n));
     for (const s of levelSources)
         for (const [k, body] of s.scripts)
             if (freeSkateCutsDown(body, names) || freeSkateRewritesPeds(body) || opensMenu(body))
@@ -1388,21 +1390,26 @@ export function careerJson(
             ...(newStory.casSpawns.length === 0
                 ? {}
                 : { cas_spawns: newStory.casSpawns.map((s) => names.get(s) ?? `0x${s.toString(16)}`) }),
-            levels: [
-                {
-                    level: startLevel.name,
-                    load_script: startLevel.load,
-                    title: startLevel.title,
-                    goals_script: startLevel.result.goalsScript,
-                    goals: startLevel.result.goals,
-                    unlock: { kind: "none", reason: "the new story's start level" },
-                    source: `scripts/game/${thug1NewStory.START_FILE} set_career_difficulty`,
-                    career_qb: `levels\\${startLevel.name}\\${startLevel.name}_career.qb`,
-                    career_nodes: startLevel.result.nodesName,
-                    // (round T1BEDROOM: THUG1's front end - its level structure's frontend_level, the CAS room)
-                    ...(startLevel.frontEnd ? { frontend_level: 1 } : {}),
+            // (the start level, then THUG1's other front-end rooms - its board shop: career levels of no goals too)
+            levels: [startLevel, ...levels.filter((l) => l.frontEnd && l !== startLevel)].map((l) => ({
+                level: l.name,
+                load_script: l.load,
+                title: l.title,
+                goals_script: l.result.goalsScript,
+                goals: l.result.goals,
+                unlock: {
+                    kind: "none",
+                    reason: l === startLevel ? "the new story's start level" : "a front-end room the career loads",
                 },
-            ],
+                source:
+                    l === startLevel
+                        ? `scripts/game/${thug1NewStory.START_FILE} set_career_difficulty`
+                        : "scripts/game/levels.qb (its level structure's frontend_level)",
+                career_qb: `levels\\${l.name}\\${l.name}_career.qb`,
+                career_nodes: l.result.nodesName,
+                // (round T1BEDROOM: THUG1's front end - its level structure's frontend_level, the CAS room)
+                ...(l.frontEnd ? { frontend_level: 1 } : {}),
+            })),
             source: "scripts/game/gameflow.qb, skateshop.qb, edit_skater.qb; levels/cas_bedroom/cas_bedroom_scripts.qb",
         };
     }
