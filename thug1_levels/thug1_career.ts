@@ -14,6 +14,7 @@
 // career-mode tests); THUG1's chapter / stage commands wait for the story engine (round T1STORY) and are counted.
 // Nothing of either game is stored: everything is read from the user's installs each time.
 
+import * as menuScreens from "thug2-level-converter-core/level_port/menu_screens.ts";
 import * as nodes from "thug2-level-converter-core/level_port/nodes.ts";
 import * as prx from "thug2-level-converter-core/level_port/prx.ts";
 import * as qb from "thug2-level-converter-core/level_port/qb.ts";
@@ -826,10 +827,15 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
         if (value !== thug1) map.set(thug1, value);
     }
     // (round T1NJGOALS: the level's scripts free skate cut down, read before the story edits rename their commands)
+    // (round PORTGAP 6, D-197: and those that open one of THUG1's menus - free skate leaves its menus out)
     const cutDown = new Set<number>();
+    const menus = menuScreens.sourceMenus(thug1Port.scriptBodies(sources));
+    const opensMenu = (body: readonly scriptPort.Tok[]): boolean =>
+        menuScreens.runNames(body).some((n) => menus.has(n));
     for (const s of levelSources)
         for (const [k, body] of s.scripts)
-            if (freeSkateCutsDown(body, names) || freeSkateRewritesPeds(body)) cutDown.add(map.get(k) ?? k);
+            if (freeSkateCutsDown(body, names) || freeSkateRewritesPeds(body) || opensMenu(body))
+                cutDown.add(map.get(k) ?? k);
     let edited = 0;
     let cutscenes = 0;
     for (const s of sources) {

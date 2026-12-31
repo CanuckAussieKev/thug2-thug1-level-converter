@@ -451,7 +451,7 @@
       "kind": "thug2 stands in",
       "mechanism": "themes: THUG2's definition runs instead",
       "max": {
-        "thug1_nj_skateshop": 3
+        "thug1_nj_skateshop": 2
       },
       "reason": "GAP: run THUG1's definition where it differs from THUG2's (the career's source layer, free skate)"
     },
@@ -467,31 +467,7 @@
       "kind": "unreached global",
       "mechanism": "edit_skater: in the career's source scripts, nothing in the port reaches it",
       "max": {
-        "thug1_cas_bedroom": 12
-      },
-      "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
-    },
-    {
-      "kind": "unreached global",
-      "mechanism": "global_flags: in the career's source scripts, nothing in the port reaches it",
-      "max": {
-        "fl": 3,
-        "hh": 3,
-        "hi": 3,
-        "nj": 3,
-        "ny": 3,
-        "ru": 3,
-        "sd": 3,
-        "sj": 3,
-        "vc": 3
-      },
-      "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
-    },
-    {
-      "kind": "unreached global",
-      "mechanism": "goal_descriptions: in the career's source scripts, nothing in the port reaches it",
-      "max": {
-        "sd": 1
+        "thug1_cas_bedroom": 11
       },
       "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
     },
@@ -517,13 +493,13 @@
       "max": {
         "fl": 10,
         "hh": 1,
-        "hi": 5,
-        "hn": 2,
-        "nj": 12,
+        "hi": 4,
+        "hn": 1,
+        "nj": 10,
         "ny": 8,
-        "ru": 9,
+        "ru": 6,
         "sc2": 4,
-        "sd": 9,
+        "sd": 6,
         "sj": 3,
         "vc": 7,
         "vn": 2
@@ -668,41 +644,9 @@
     },
     {
       "kind": "unreached script",
-      "mechanism": "goal_secret_tape: in the career's source scripts, nothing in the port reaches it",
-      "max": {
-        "fl": 6,
-        "hh": 6,
-        "hi": 6,
-        "nj": 6,
-        "ny": 6,
-        "ru": 6,
-        "sd": 6,
-        "sj": 6,
-        "vc": 6
-      },
-      "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
-    },
-    {
-      "kind": "unreached script",
       "mechanism": "goal_utilities: defined in the port, nothing reaches it",
       "max": {
         "thug1_nj_skateshop": 1
-      },
-      "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
-    },
-    {
-      "kind": "unreached script",
-      "mechanism": "goal_utilities: in the career's source scripts, nothing in the port reaches it",
-      "max": {
-        "fl": 1,
-        "hh": 1,
-        "hi": 1,
-        "nj": 1,
-        "ny": 1,
-        "ru": 1,
-        "sd": 1,
-        "sj": 1,
-        "vc": 1
       },
       "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
     },
@@ -777,6 +721,34 @@
         "thug1_cas_bedroom": 2
       },
       "reason": "GAP: the port's entry point that runs it (a call, a node field, an engine hook) as THUG1's"
+    },
+    {
+      "kind": "unreached global",
+      "mechanism": "profile_ped: defined in the port, nothing reaches it",
+      "max": {
+        "nj": 2,
+        "sd": 3,
+        "hi": 1,
+        "ru": 3,
+        "hn": 1
+      },
+      "reason": "GAP: moved here from the same file's \"in the career's source scripts\" / \"THUG2's definition runs\" row (PORTGAP: the level brings its own copy now); the port's entry point that reads it as the source's"
+    },
+    {
+      "kind": "unreached global",
+      "mechanism": "themes: defined in the port, nothing reaches it",
+      "max": {
+        "thug1_nj_skateshop": 1
+      },
+      "reason": "GAP: moved here from the same file's \"in the career's source scripts\" / \"THUG2's definition runs\" row (PORTGAP: the level brings its own copy now); the port's entry point that reads it as the source's"
+    },
+    {
+      "kind": "unreached global",
+      "mechanism": "edit_skater: defined in the port, nothing reaches it",
+      "max": {
+        "thug1_cas_bedroom": 1
+      },
+      "reason": "GAP: moved here from the same file's \"in the career's source scripts\" / \"THUG2's definition runs\" row (PORTGAP: the level brings its own copy now); the port's entry point that reads it as the source's"
     }
   ]
 }

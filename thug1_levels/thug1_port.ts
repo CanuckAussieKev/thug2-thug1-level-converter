@@ -43,6 +43,10 @@ import { THUG1_PLATFORM } from "./thug1_platform.ts";
 
 export const LEVEL = "level";
 
+// THUG1's scripts by name, a later source's over an earlier's (as the translator reads them).
+export const scriptBodies = (sources: readonly scriptPort.Source[]): Map<number, scriptPort.Tok[]> =>
+    new Map(sources.flatMap((s) => [...s.scripts]));
+
 // THUG1 commands left out besides script_port's (goals, chapters, cutscenes, saves, career-only things).
 export const LEFT_OUT = [
     "initialize_secret_tapes",
@@ -1022,6 +1026,8 @@ export function portScripts(
         levelLabels: [LEVEL],
         provided,
         objects,
+        // (round PORTGAP 6, D-197: THUG1's own menus - its board shop, its Create-a-Skater - are its career's)
+        menus: menuScreens.sourceMenus(scriptBodies(sources)),
         leftOut: LEFT_OUT,
         leftOutPrefixes: LEFT_OUT_PREFIXES,
         animCheck: true,
