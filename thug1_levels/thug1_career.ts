@@ -793,7 +793,7 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
     // new story's scripts, no goals)
     const goalsValue = struct?.get("goals_script");
     // (round MENURULE: and THUG1's other front-end rooms - its board shop)
-    const room = loadValue(struct) === input.newStory?.start || struct?.get("frontend_level") === 1;
+    const room = loadValue(struct) === input.newStory?.start || thug1Port.isFrontEndRoom(struct);
     if (!(goalsValue instanceof Name) && !(input.newStory && room)) return null;
     const goalsThug1 = goalsValue instanceof Name ? goalsValue.value : 0;
     const names = new Map(input.names);
@@ -831,7 +831,7 @@ export function careerLevel(input: CareerInput): CareerLevel | null {
     // (round T1NJGOALS: the level's scripts free skate cut down, read before the story edits rename their commands)
     // (round PORTGAP 6, D-197: and those that open one of THUG1's menus - free skate leaves its menus out)
     const cutDown = new Set<number>();
-    const menus = menuScreens.sourceMenus(thug1Port.scriptBodies(sources));
+    const menus = thug1Port.roomMenus(struct, sources);
     const opensMenu = (body: readonly scriptPort.Tok[]): boolean =>
         [...menuScreens.ranScripts(body)].some((n) => menus.has(n));
     for (const s of levelSources)

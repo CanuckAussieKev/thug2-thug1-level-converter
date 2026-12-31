@@ -47,6 +47,17 @@ export const LEVEL = "level";
 export const scriptBodies = (sources: readonly scriptPort.Source[]): Map<number, scriptPort.Tok[]> =>
     new Map(sources.flatMap((s) => [...s.scripts]));
 
+// (round PORTGAP 6, D-197; round MENURULE) THUG1's own menus a level opens by itself - its board shop, its
+// Create-a-Skater: those of THUG1's front-end rooms (their structures' frontend_level). They are its career's; free
+// skate's room is a place to skate. The other levels open none: what their scripts reach there redraws a menu that is
+// open already (a goal's team member brings the pro's theme: set_current_theme's swap_themes_menu), so nothing of
+// theirs is left out for it - San Diego's goal Gaps13 lost its start and its end.
+export const isFrontEndRoom = (struct: Struct | undefined): boolean => struct?.get("frontend_level") === 1;
+export const roomMenus = (
+    struct: Struct | undefined,
+    sources: readonly scriptPort.Source[],
+): ReadonlyMap<number, string> => (isFrontEndRoom(struct) ? menuScreens.sourceMenus(scriptBodies(sources)) : new Map());
+
 // THUG1 commands left out besides script_port's (goals, chapters, cutscenes, saves, career-only things).
 export const LEFT_OUT = [
     "initialize_secret_tapes",
@@ -1026,8 +1037,7 @@ export function portScripts(
         levelLabels: [LEVEL],
         provided,
         objects,
-        // (round PORTGAP 6, D-197: THUG1's own menus - its board shop, its Create-a-Skater - are its career's)
-        menus: menuScreens.sourceMenus(scriptBodies(sources)),
+        menus: roomMenus(struct, sources),
         leftOut: LEFT_OUT,
         leftOutPrefixes: LEFT_OUT_PREFIXES,
         animCheck: true,
